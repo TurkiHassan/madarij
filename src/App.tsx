@@ -15,7 +15,7 @@ import type { Tab } from './pages/StudentFile'
 
 const TABS: Tab[] = ['overview', 'plan', 'progress', 'activities', 'report']
 
-const SKILL_TABS: SkillTab[] = ['deck', 'activities', 'assess']
+const SKILL_TABS: SkillTab[] = ['deck', 'activities', 'assess', 'worksheet']
 
 export function App() {
   const route = useRoute()
@@ -26,17 +26,18 @@ export function App() {
   if (route === '/app/students') return <Students />
   if (route === '/app/activities') return <ActivitiesPage />
   if (parts[0] === 'app' && parts[1] === 'activities' && parts[2])
-    return <ActivitiesPage studentId={parts[2]} />
+    return <ActivitiesPage key={route} studentId={parts[2]} goalId={parts[3]} />
   if (route === '/app/probe') return <ProbePage />
-  if (parts[0] === 'app' && parts[1] === 'probe' && parts[2]) return <ProbePage studentId={parts[2]} />
+  if (parts[0] === 'app' && parts[1] === 'probe' && parts[2]) return <ProbePage key={route} studentId={parts[2]} goalId={parts[3]} />
   if (parts[0] === 'app' && parts[1] === 'student' && parts[2]) {
     const tab = TABS.includes(parts[3] as Tab) ? (parts[3] as Tab) : 'overview'
     return <StudentFile id={parts[2]} tab={tab} />
   }
   if (parts[0] === 'app' && parts[1] === 'skill' && parts[2]) {
     const tab = SKILL_TABS.includes(parts[3] as SkillTab) ? (parts[3] as SkillTab) : 'deck'
-    return <SkillPage codeSlug={parts[2]} tab={tab} />
+    return <SkillPage key={`${parts[2]}/${parts[4] ?? ''}`} codeSlug={parts[2]} tab={tab} studentId={parts[4]} goalId={parts[5]} />
   }
+  if (parts[0] === 'lesson' && parts[1]) return <SkillPage key={route} codeSlug={parts[1]} publicLesson />
   if (route === '/app/feedback') return <FeedbackPage />
   if (route === '/app/guide') return <GuidePage />
   if (route === '/story') return <Landing />

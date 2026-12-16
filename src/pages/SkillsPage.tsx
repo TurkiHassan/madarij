@@ -67,11 +67,10 @@ export function SkillsPage() {
     <AppShell title="مكتبة المعايير">
       <div className="page-head">
         <div>
-          <h1 className="page-title">مكتبة معايير القراءة واللغة</h1>
+          <h1 className="page-title">مكتبة المهارات التعليمية</h1>
           <p className="page-sub">
-            {CRITERIA.length} معيارًا رسميًا للمرحلة الابتدائية من «الاختبارات التشخيصية لذوي
-            صعوبات التعلم» — وزارة التعليم ١٤٣٧/١٤٣٨هـ، وكل معيار منها له عدّة تدريس جاهزة: عرض
-            تقديمي، أنشطة تفاعلية، وتقويم ختامي بالمحك الرسمي نفسه.
+            تصفّح اللغة والرياضيات في الابتدائي، ومهارات لغتي التجريبية في الأول المتوسط.
+            تعرض كل عدّة مواد التدريس والأنشطة والتقويم ومرجع المهارة.
           </p>
         </div>
         <div className="page-actions">
@@ -90,7 +89,7 @@ export function SkillsPage() {
       </div>
       {Object.keys(KITS).length > 6 && (
         <p className="kit-more-line">
-          و{Object.keys(KITS).length - 6} عدّة جاهزة أخرى — كلها في الجدول أدناه بأرقامها الرسمية.
+          و{Object.keys(KITS).length - 6} عدّة جاهزة أخرى — كلها في الجدول أدناه.
         </p>
       )}
 
@@ -101,7 +100,7 @@ export function SkillsPage() {
             onChange={(v) => setGrade(Number(v))}
             data={[
               { value: '0', label: 'كل الصفوف' },
-              ...[1, 2, 3, 4, 5, 6].map((g) => ({ value: String(g), label: GRADE_LABEL[g].replace('الصف ', '') })),
+              ...[1, 2, 3, 4, 5, 6, 7].map((g) => ({ value: String(g), label: GRADE_LABEL[g].replace('الصف ', '') })),
             ]}
             aria-label="فلترة الصف"
           />
@@ -112,7 +111,7 @@ export function SkillsPage() {
             onChange={(v) => setDomain(v as 'all' | SkillDomain)}
             data={[
               { value: 'all', label: 'كل المجالات' },
-              ...( ['reading', 'vocab', 'writing', 'listening'] as const).map((d) => ({
+              ...( ['reading', 'vocab', 'writing', 'listening', 'math'] as const).map((d) => ({
                 value: d,
                 label: DOMAIN_LABEL[d],
               })),
@@ -124,7 +123,7 @@ export function SkillsPage() {
 
       <section className="panel">
         <div className="panel-head">
-          <h2 className="panel-title">المعايير حسب الصف</h2>
+          <h2 className="panel-title">المهارات حسب الصف</h2>
           <span className="chip">{rows.length} معيارًا</span>
         </div>
         <div className="panel-body" style={{ padding: 0 }}>

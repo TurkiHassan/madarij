@@ -44,7 +44,7 @@ export function mastery(student: Student, goal: Goal): number | null {
   return goalMastery(student, goal)
 }
 
-export function targetLabel(goal: Goal): string {
+export function targetLabel(goal: Pick<Goal, 'unit' | 'target'>): string {
   if (goal.unit.includes('نسبة') || goal.unit.includes('%')) return `${goal.target}%`
   return `${goal.target} ${goal.unit}`
 }

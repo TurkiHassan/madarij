@@ -1,17 +1,32 @@
 import React, { useState } from 'react'
 import { AppShell } from '../components/AppShell'
 import { LineChart, Progress } from '../components/Charts'
+import { LevelSelect } from '../components/LevelSelect'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
-import { ACTIVITY_BY_ID, latestProbe } from '../data/seed'
+import { ACTIVITY_BY_ID, goalProbes, latestProbe } from '../data/seed'
 import { daysSince, fmtDate, fmtDateShort, initials, mastery, probeDelta, targetLabel } from '../lib/format'
 import { DOMAIN_LABEL, DOMAIN_SHORT, type Goal, type Student } from '../types'
-import { CRITERIA, criterionByCode, GRADE_LABEL } from '../data/skills'
+import { CRITERIA, criterionByCode, GRADE_LABEL, levelLabel } from '../data/skills'
 import { Progress as MantineProgress } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
 
 const skillSlug = (code: string) => code.replace('/', '-')
+
+function GoalMaterials({ studentId, goal }: { studentId: string; goal: Goal }) {
+  return (
+    <div className="goal-meta">
+      {goal.level && <span>مستوى المهارة أو النص: {levelLabel(goal.level)}</span>}
+      {goal.skillCode && (
+        <a href={`#/app/skill/${skillSlug(goal.skillCode)}/deck/${studentId}/${goal.id}`}>عدّة المعيار</a>
+      )}
+      <a href={goal.skillCode ? `#/app/skill/${skillSlug(goal.skillCode)}/activities/${studentId}/${goal.id}`
+        : `#/app/activities/${studentId}/${goal.id}`}>أنشطة الهدف</a>
+      {goal.domain === 'fluency' && <a href={`#/app/probe/${studentId}/${goal.id}`}>نصوص المسبار</a>}
+    </div>
+  )
+}
 
 const TABS = [
   { id: 'overview', label: 'نظرة عامة' },
@@ -44,7 +59,9 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
   const [due, setDue] = useState(goal.due)
   const [status, setStatus] = useState(goal.status)
   const [skillCode, setSkillCode] = useState(goal.skillCode ?? '')
+  const [level, setLevel] = useState(goal.level ?? 0)
   const [saved, setSaved] = useState(false)
+  const [homePractice, setHomePractice] = useState(goal.homePractice ?? '')
 
   function pickCriterion(code: string) {
     setSkillCode(code)
@@ -65,6 +82,8 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
       due,
       status,
       skillCode: skillCode || undefined,
+      level: level || undefined,
+      homePractice: homePractice.trim() || undefined,
     })
     setSaved(true)
     notifications.show({
@@ -89,11 +108,16 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
         </span>
       </div>
       <div className="panel-body">
+        <LevelSelect id={`level-${goal.id}`} label="مستوى المهارة أو النص" value={level} emptyLabel="غير محدد"
+          onChange={(next) => {
+            setLevel(next)
+            setSaved(false)
+          }} />
         <div className="field">
           <label htmlFor={`sk-${goal.id}`}>ربط بمعيار رسمي (اختياري)</label>
           <select id={`sk-${goal.id}`} value={skillCode} onChange={(e) => pickCriterion(e.target.value)}>
             <option value="">بدون ربط</option>
-            {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').map((c) => (
+            {CRITERIA.filter((c) => c.code === skillCode || ((!level || c.grade === level) && (c.domain === 'reading' || c.domain === 'vocab' || c.domain === 'math'))).map((c) => (
               <option key={c.code} value={c.code}>
                 م {c.code} — {GRADE_LABEL[c.grade]} — {c.text.slice(0, 60)}…
               </option>
@@ -153,6 +177,12 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
             }}
           />
         </div>
+        <div className="field">
+          <label htmlFor={`home-${goal.id}`}>تدريب منزلي للأسرة</label>
+          <textarea id={`home-${goal.id}`} rows={2} maxLength={240} value={homePractice}
+            onChange={(event) => { setHomePractice(event.target.value); setSaved(false) }}
+            placeholder="تدريب خمس دقائق على قراءة خمس كلمات فيها مد بالألف." />
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" type="button" onClick={save}>
             احفظ التعديل
@@ -164,6 +194,7 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
             خط الأساس {goal.baseline} ← الهدف {targetLabel(goal)}
           </span>
         </div>
+        <GoalMaterials studentId={studentId} goal={goal} />
       </div>
     </section>
   )
@@ -180,6 +211,7 @@ function AddGoal({ student }: { student: Student }) {
   const [unit, setUnit] = useState('نسبة الإتقان')
   const [due, setDue] = useState('2026-12-24')
   const [skillCode, setSkillCode] = useState('')
+  const [level, setLevel] = useState(0)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -197,10 +229,13 @@ function AddGoal({ student }: { student: Student }) {
       strategies: [],
       supports: student.supports.slice(0, 2),
       skillCode: skillCode || undefined,
+      level: level || undefined,
     })
     setOpen(false)
     setStatement('')
     setTitle('هدف جديد')
+    setLevel(0)
+    setSkillCode('')
   }
 
   return (
@@ -211,6 +246,9 @@ function AddGoal({ student }: { student: Student }) {
       </button>
       {open && (
         <form className="panel" style={{ marginTop: 12, padding: 22 }} onSubmit={submit}>
+          <p className="field-note">الصف الدراسي الفعلي: {student.grade}</p>
+          <LevelSelect id="ng-level" label="مستوى المهارة أو النص" value={level} emptyLabel="غير محدد"
+            onChange={setLevel} />
           <div className="field">
             <label htmlFor="ng-skill">ربط بمعيار رسمي (اختياري)</label>
             <select
@@ -224,13 +262,16 @@ function AddGoal({ student }: { student: Student }) {
                   setTitle(c.text.slice(0, 28))
                   setStatement(`وفق المعيار الرسمي م ${c.code}: ${c.text} — المحك ${c.mastery ?? '60%'}.`)
                   setBaseline(40)
-                  setTarget(c.mastery === '100%' ? 100 : 60)
+                  setTarget(Number.parseInt(c.mastery ?? '60', 10))
+                  if (!level) setLevel(c.grade)
+                  if (c.domain === 'math') setDomain('math')
+                  else if (c.grade === 7) setDomain('comprehension')
                   setUnit('نسبة الإتقان')
                 }
               }}
             >
               <option value="">بدون ربط</option>
-              {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').map((c) => (
+              {CRITERIA.filter((c) => c.code === skillCode || ((!level || c.grade === level) && (c.domain === 'reading' || c.domain === 'vocab' || c.domain === 'math'))).map((c) => (
                 <option key={c.code} value={c.code}>
                   م {c.code} — {GRADE_LABEL[c.grade]}
                 </option>
@@ -255,6 +296,21 @@ function AddGoal({ student }: { student: Student }) {
           </div>
           <div className="field">
             <label htmlFor="ng-statement">الصياغة القابلة للقياس</label>
+            {level > 0 && (
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => {
+                const task = {
+                  fluency: 'أن يقرأ الطالب نصًا قصيرًا',
+                  comprehension: 'أن يجيب الطالب عن أسئلة فهم نص قصير',
+                  letters: 'أن يميّز الطالب الحروف المستهدفة في مجموعة كلمات',
+                  spelling: 'أن يكتب الطالب الكلمات المستهدفة',
+                  vocab: 'أن يحدد الطالب معاني الكلمات في سياقها',
+                  math: 'أن يحل الطالب مسائل المهارة الحسابية المحددة',
+                }[domain]
+                setStatement(`${task} بمستوى ${levelLabel(level)}، محققًا ${targetLabel({ target, unit })} بحلول ${due ? fmtDate(due) : 'تاريخ المراجعة'}.`)
+              }}>
+                اقترح صياغة بحسب المستوى
+              </button>
+            )}
             <textarea
               id="ng-statement"
               value={statement}
@@ -318,10 +374,11 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
     )
   }
 
-  const p = latestProbe(student)
-  const delta = probeDelta(student)
-  const points = student.probes.map((x) => ({ date: x.date, value: x.value }))
   const goal = student.goals[0]
+  const history = goal.domain === 'fluency' ? goalProbes(student, goal) : student.probes
+  const p = latestProbe(student, goal.domain === 'fluency' ? goal : undefined)
+  const delta = probeDelta({ ...student, probes: history })
+  const points = history.map(({ date, value }) => ({ date, value }))
   const lastResults = [...student.results].sort((a, b) => b.date.localeCompare(a.date))
 
   return (
@@ -448,6 +505,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                       </div>
                     </div>
                     <p className="goal-statement">{g.statement}</p>
+                    <GoalMaterials studentId={student.id} goal={g} />
                     <div className="goal-meta">
                       <span>خط الأساس {g.baseline}</span>
                       <span>الهدف {targetLabel(g)}</span>
@@ -583,7 +641,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                       <td>{probe.accuracy}%</td>
                       <td className="hide-sm">{probe.errors}</td>
                       <td className="hide-sm" style={{ color: 'var(--muted)', fontSize: '0.92em' }}>
-                        {probe.note ?? '—'}
+                        {[probe.note, probe.errorTypes?.join('، '), probe.assistance].filter(Boolean).join(' · ') || '—'}
                       </td>
                     </tr>
                   ))}
@@ -617,7 +675,8 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                   <tbody>
                     {lastResults.map((r) => (
                       <tr key={r.id}>
-                        <td>{ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}</td>
+                        <td>{r.kind && `${r.kind} · `}{(r.skillCode ? criterionByCode(r.skillCode)?.text : undefined)
+                          ?? ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}</td>
                         <td>{fmtDate(r.date)}</td>
                         <td>
                           <span className="chip chip-olive">
@@ -708,9 +767,12 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                   {goal.title !== DOMAIN_LABEL[goal.domain] ? `${DOMAIN_LABEL[goal.domain]} — ${goal.title}` : goal.title}
                 </b>
                 {goal.statement}
+                {goal.level && <small style={{ display: 'block' }}>
+                  مستوى المهارة أو النص: {levelLabel(goal.level)}
+                </small>}
                 {goal.skillCode && (
                   <small style={{ display: 'block', marginTop: 6 }}>
-                    المعيار من الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.
+                    {criterionByCode(goal.skillCode)?.source?.label ?? 'الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.'}
                   </small>
                 )}
               </div>
@@ -720,6 +782,14 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               </p>
             </section>
 
+            {student.goals.some((item) => item.homePractice) && (
+              <section className="report-section">
+                <h3>تدريب منزلي</h3>
+                {student.goals.filter((item) => item.homePractice).map((item) => (
+                  <p key={item.id}><b>{item.title}</b> · {item.homePractice}</p>
+                ))}
+              </section>
+            )}
             <section className="report-section">
               <h3>ملخص القياسات</h3>
               <LineChart points={points} target={goal.target} unit={goal.unit} height={210} />
@@ -739,7 +809,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                     .slice(0, 3)
                     .map(
                       (r) =>
-                        `${ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}: ${r.score}/${r.total} — ${fmtDate(r.date)}. `,
+                        `${(r.skillCode ? criterionByCode(r.skillCode)?.text : undefined) ?? ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}: ${r.score}/${r.total} — ${fmtDate(r.date)}. `,
                     )
                     .join('')}
                 </div>

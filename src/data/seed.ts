@@ -1,3 +1,4 @@
+import { criterionByCode } from './skills'
 import type { ActivityDef, ActivityResult, Goal, Passage, Probe, Student } from '../types'
 
 export const PROBE_DATES = [
@@ -13,21 +14,25 @@ export const PROBE_DATES = [
 
 export const TODAY = '2026-11-21'
 
+// مستويات تقريبية للعرض التجريبي، وتحتاج النصوص إلى معايرة تربوية.
 export const PASSAGES: Passage[] = [
   {
     id: 'ant',
+    level: 2,
     title: 'النملة الصغيرة',
     words: 57,
     text: 'خرجتِ النَّملةُ الصَّغيرةُ من بيتِها في صباحٍ مُشْمِسٍ. رَأتْ حَبَّةَ قَمْحٍ كبيرةً على الأرضِ، فحاولتْ أنْ تَحْمِلَها وَحْدَها. لكنَّ الحَبَّةَ كانتْ ثقيلةً. ذهبتِ النَّملةُ إلى صديقاتِها، فَسَاعَدْنَها في حَمْلِ الحَبَّةِ إلى البيتِ. فَرِحَتِ النَّملةُ، وَعَلِمَتْ أنَّ التَّعاونَ يُسَهِّلُ العَمَلَ الصَّعبَ.',
   },
   {
     id: 'souq',
+    level: 3,
     title: 'السوق القديم',
     words: 58,
     text: 'في يَوْمِ الخَميسِ ذَهَبَ سَعيدٌ معَ وَالِدِهِ إلى السُّوقِ القديمِ. رَأى أَكْوَابًا مَنْقوشةً، وسَجَّادًا مُلوَّنًا، وبائعينَ يُنادونَ على سِلَعِهِم. اشتَرى وَالِدُهُ كِيلو مِنَ التَّمْرِ، واشتَرى سَعيدٌ دَفْتَرًا صَغيرًا. وفي الطَّريقِ إلى البيتِ، قالَ سَعيدٌ: «أَحَبُّ هَذا السُّوقَ لأنَّ فيهِ رائحةَ الماضي».',
   },
   {
     id: 'water',
+    level: 4,
     title: 'الماء سرّ الحياة',
     words: 62,
     text: 'الماءُ نِعْمَةٌ كبيرةٌ لا نَستَطيعُ العَيشَ بِدونِها. يَشرَبُ الإنسانُ الماءَ، وتَشرَبُ الحَيواناتُ، وتَحْتاجُهُ النَّباتاتُ لِتَنْمُوَ. في بِلادِنا مَصادرُ ماءٍ قَليلةٌ، لِذَلِكَ عَلَيْنا أنْ نُحافِظَ عَلَيْهِ. إغلاقُ الصُّنبورِ عِنْدَ عَدَمِ الحاجةِ، وإصلاحُ التَّسْريبِ، ورَيُّ النَّباتاتِ في الصَّباحِ، كُلُّها خُطواتٌ صَغيرةٌ تَصْنَعُ فَرْقًا كَبيرًا.',
@@ -378,6 +383,10 @@ export const ACTIVITIES: ActivityDef[] = [
         prompt: 'أي كلمة تنتهي بتاء مربوطة؟',
         options: ['حَدِيقَة', 'وَجْه', 'بِنْت'],
         answer: 0,
+        optionHints: {
+          1: 'كلمة وَجْه تنتهي بهاء، وتبقى هاء عند الوقف والوصل. اقرأ الخيارات مرة أخرى.',
+          2: 'كلمة بِنْت تنتهي بتاء مفتوحة. ابحث عن كلمة تُنطق نهايتها هاء عند الوقف.',
+        },
       },
       {
         prompt: 'أي كلمة تنتهي بهاء؟',
@@ -518,8 +527,17 @@ export const ACTIVITY_DOMAIN: Record<string, string> = Object.fromEntries(
   ACTIVITIES.map((a) => [a.id, a.domain]),
 )
 
-export function latestProbe(student: Student): Probe | undefined {
-  return [...student.probes].sort((a, b) => a.date.localeCompare(b.date)).at(-1)
+export function goalProbes(student: Student, goal: Goal): Probe[] {
+  const firstFluencyGoal = student.goals.find((item) => item.domain === 'fluency')
+  return student.probes.filter((probe) => {
+    if (probe.level && goal.level && probe.level !== goal.level) return false
+    return probe.goalId ? probe.goalId === goal.id : firstFluencyGoal?.id === goal.id
+  })
+}
+
+export function latestProbe(student: Student, goal?: Goal): Probe | undefined {
+  const probes = goal ? goalProbes(student, goal) : student.probes
+  return [...probes].sort((a, b) => a.date.localeCompare(b.date)).at(-1)
 }
 
 export function previousProbe(student: Student): Probe | undefined {
@@ -532,15 +550,21 @@ export function primaryGoal(student: Student): Goal {
 
 export function goalMastery(student: Student, g: Goal): number | null {
   if (g.domain === 'fluency') {
-    const p = latestProbe(student)
+    const p = latestProbe(student, g)
     if (!p) return null
     return Math.max(0, Math.min(1, (p.value - g.baseline) / (g.target - g.baseline)))
   }
-  const items = student.results.filter((r) => ACTIVITY_DOMAIN[r.activityId] === g.domain)
+  const items = practiceResults(student, g)
   if (!items.length) return null
   return items.reduce((sum, r) => sum + r.score / r.total, 0) / items.length
 }
 
 export function practiceResults(student: Student, g: Goal): ActivityResult[] {
-  return student.results.filter((r) => ACTIVITY_DOMAIN[r.activityId] === g.domain)
+  return student.results.filter((result) => {
+    const level = result.level ?? criterionByCode(ACTIVITY_BY_ID[result.activityId]?.skillCode ?? '')?.grade
+    if (g.level && level && g.level !== level) return false
+    if (result.goalId) return result.goalId === g.id
+    if (result.skillCode && g.skillCode) return result.skillCode === g.skillCode
+    return ACTIVITY_DOMAIN[result.activityId] === g.domain
+  })
 }

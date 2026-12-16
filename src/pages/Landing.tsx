@@ -1,10 +1,11 @@
 import React, { useLayoutEffect, useState } from 'react'
 import { LineChart } from '../components/Charts'
 import { Icon } from '../components/Icon'
-import { STUDENTS, latestProbe } from '../data/seed'
+import { ACTIVITY_BY_ID, STUDENTS, latestProbe } from '../data/seed'
 import { probeDelta } from '../lib/format'
-import { CRITERIA, GRADE_LABEL, criterionByCode } from '../data/skills'
+import { CRITERIA, GRADE_LABEL, criterionByCode, levelLabel } from '../data/skills'
 import { go, scrollToId } from '../router'
+import { LevelSelect } from '../components/LevelSelect'
 
 const SKILLS = [
   { id: 'fluency', label: 'الطلاقة القرائية', targets: [25, 30, 35, 40, 45, 50, 60] },
@@ -12,8 +13,6 @@ const SKILLS = [
   { id: 'letters', label: 'التاء المربوطة والهاء', targets: [80, 85, 90] },
   { id: 'spelling', label: 'الحركات والتشكيل', targets: [85, 90, 95] },
 ]
-
-const GRADES = ['الثاني', 'الثالث', 'الرابع']
 
 function useReveal() {
   useLayoutEffect(() => {
@@ -58,23 +57,24 @@ function useReveal() {
   }, [])
 }
 
-function buildGoal(skill: string, grade: string, target: number, attempts: number, weeks: number) {
+function buildGoal(skill: string, level: string, target: number, attempts: number, weeks: number) {
   if (skill === 'fluency') {
-    return `أن يقرأ الطالب نصًا قصيرًا مناسبًا للصف ${grade} الابتدائي بمعدل ${target} كلمة صحيحة في الدقيقة، بدقة 95%، في ${attempts} محاولات متتالية خلال ${weeks} أسابيع.`
+    return `أن يقرأ الطالب نصًا قصيرًا بمستوى ${level} بمعدل ${target} كلمة صحيحة في الدقيقة، بدقة 95%، في ${attempts} محاولات متتالية خلال ${weeks} أسابيع.`
   }
   if (skill === 'comprehension') {
-    return `أن يجيب الطالب عن أسئلة الفهم المباشر والاستنتاجي في نص قصير مناسب للصف ${grade} بدقة ${target}% في ${attempts} محاولات، خلال ${weeks} أسابيع.`
+    return `أن يجيب الطالب عن أسئلة الفهم المباشر والاستنتاجي في نص قصير بمستوى ${level} بدقة ${target}% في ${attempts} محاولات، خلال ${weeks} أسابيع.`
   }
   if (skill === 'letters') {
-    return `أن يميّز الطالب بين التاء المربوطة والهاء في نهاية الكلمة في ${target}% من الكلمات، في ${attempts} محاولات متتالية، خلال ${weeks} أسابيع.`
+    return `أن يميّز الطالب بين التاء المربوطة والهاء في نهاية الكلمة، باستخدام كلمات بمستوى ${level}، في ${target}% من الكلمات، في ${attempts} محاولات متتالية، خلال ${weeks} أسابيع.`
   }
-  return `أن يقرأ الطالب الكلمات المشكولة قراءة صحيحة مع مراعاة الحركات في ${target}% من الكلمات، في ${attempts} محاولات، خلال ${weeks} أسابيع.`
+  return `أن يقرأ الطالب الكلمات المشكولة قراءة صحيحة مع مراعاة الحركات، باستخدام كلمات بمستوى ${level}، في ${target}% من الكلمات، في ${attempts} محاولات، خلال ${weeks} أسابيع.`
 }
 
 export function GoalBuilder() {
   const [criterion, setCriterion] = useState('none')
   const [skill, setSkill] = useState('fluency')
-  const [grade, setGrade] = useState('الثالث')
+  const [grade, setGrade] = useState(3)
+  const [level, setLevel] = useState(0)
   const [target, setTarget] = useState(40)
   const [attempts, setAttempts] = useState(3)
   const [weeks, setWeeks] = useState(6)
@@ -82,12 +82,14 @@ export function GoalBuilder() {
 
   const active = SKILLS.find((s) => s.id === skill)!
   const pickedCriterion = criterion !== 'none' ? criterionByCode(criterion) : undefined
+  const materialLevel = level || grade
   const text = pickedCriterion
-    ? `وفق المعيار الرسمي م ${pickedCriterion.code} من الاختبارات التشخيصية: أن يتقن الطالب ${pickedCriterion.text} بمحك ${pickedCriterion.mastery ?? '60%'} خلال ${weeks} أسابيع.`
-    : buildGoal(skill, grade, target, attempts, weeks)
+    ? `وفق المعيار الرسمي م ${pickedCriterion.code} من الاختبارات التشخيصية لمستوى ${levelLabel(pickedCriterion.grade)}: أن يتقن الطالب ${pickedCriterion.text} بمحك ${pickedCriterion.mastery ?? '60%'} خلال ${weeks} أسابيع.`
+    : buildGoal(skill, levelLabel(materialLevel), target, attempts, weeks)
 
   React.useEffect(() => {
-    setTarget(SKILLS.find((s) => s.id === skill)!.targets[3] ?? 40)
+    const targets = SKILLS.find((s) => s.id === skill)!.targets
+    setTarget(targets[3] ?? targets[0])
   }, [skill])
 
   async function copy() {
@@ -108,11 +110,21 @@ export function GoalBuilder() {
   return (
     <div className="builder">
       <div className="builder-controls">
+        <LevelSelect id="gb-grade" label="الصف الدراسي الفعلي" value={grade}
+          onChange={(next) => {
+            setGrade(next)
+            if (!level) setCriterion('none')
+          }} />
+        <LevelSelect id="gb-level" label="مستوى المهارة أو النص" value={level} emptyLabel="مثل الصف الدراسي"
+          onChange={(next) => {
+            setLevel(next)
+            setCriterion('none')
+          }} />
         <div className="field">
           <label htmlFor="gb-criterion">معيار رسمي (من دليل الوزارة)</label>
           <select id="gb-criterion" value={criterion} onChange={(e) => setCriterion(e.target.value)}>
             <option value="none">أصوغ هدفًا حرًا</option>
-            {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').slice(0, 12).map((c) => (
+            {CRITERIA.filter((c) => c.grade === materialLevel && (c.domain === 'reading' || c.domain === 'vocab')).map((c) => (
               <option key={c.code} value={c.code}>
                 م {c.code} — {c.text.slice(0, 46)}…
               </option>
@@ -127,16 +139,6 @@ export function GoalBuilder() {
             {SKILLS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="gb-grade">الصف</label>
-          <select id="gb-grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
-            {GRADES.map((g) => (
-              <option key={g} value={g}>
-                {g} الابتدائي
               </option>
             ))}
           </select>
@@ -210,19 +212,20 @@ export function GoalBuilder() {
 
 function SampleActivity() {
   const [picked, setPicked] = useState<number | null>(null)
-  const correct = 0
+  const sample = ACTIVITY_BY_ID['letters-ta'].items[2]
+  const correct = sample.answer
   return (
     <div className="sample-card" data-ui="true">
       <span className="cl-tape cl-tape--sample" aria-hidden="true" />
-      <p className="sample-q">أي كلمة تنتهي بتاء مربوطة؟</p>
+      <p className="sample-q">{sample.prompt}</p>
       <p className="sample-hint">سؤال من نشاط «التاء المربوطة أم الهاء؟» داخل النموذج.</p>
       <div className="sample-options">
-        {['حَدِيقَة', 'وَجْه', 'بِنْت'].map((opt, i) => {
-          const klass = picked === null ? '' : i === correct ? 'correct' : i === picked ? 'wrong' : ''
+        {sample.options.map((opt, i) => {
+          const klass = picked !== i ? '' : i === correct ? 'correct' : 'wrong'
           return (
             <button key={opt} type="button" className={`sample-opt ${klass}`} onClick={() => setPicked(i)}>
               <span>{opt}</span>
-              {picked !== null && i === correct && <Icon name="check" size={18} />}
+              {picked === correct && i === correct && <Icon name="check" size={18} />}
               {picked !== null && i === picked && i !== correct && <Icon name="x" size={18} />}
             </button>
           )
@@ -231,7 +234,7 @@ function SampleActivity() {
       <div className="sample-feedback" aria-live="polite">
         {picked === null && 'اختر إجابة لتجربة التغذية الراجعة.'}
         {picked === correct && 'إجابة صحيحة: التاء المربوطة تُلفظ هاءً عند الوقف، لكنها تُكتب ة.'}
-        {picked !== null && picked !== correct && 'ليست الإجابة الصحيحة. جرّب مرة أخرى، أو استخدم التلميح.'}
+        {picked !== null && picked !== correct && (sample.optionHints?.[picked] ?? 'جرّب مرة أخرى.')}
       </div>
       {picked !== null && (
         <button className="sample-reset" onClick={() => setPicked(null)} type="button">

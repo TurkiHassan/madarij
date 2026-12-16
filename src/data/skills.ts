@@ -1,3 +1,4 @@
+import { PILOT_CRITERIA, PILOT_KITS } from './kits-pilot'
 import { KITS_READING as KITS_READING_FULL } from './kits-reading'
 import { KITS_WRITING as KITS_WRITING_FULL } from './kits-writing'
 // ============================================================
@@ -9,7 +10,7 @@ import { KITS_WRITING as KITS_WRITING_FULL } from './kits-writing'
 // للصف والثاني لرقم المعيار.
 // ============================================================
 
-export type SkillDomain = 'reading' | 'writing' | 'vocab' | 'listening'
+export type SkillDomain = 'reading' | 'writing' | 'vocab' | 'listening' | 'math'
 
 export interface Criterion {
   /** مثل '1/1' — رقم المعيار ثم الصف */
@@ -21,6 +22,7 @@ export interface Criterion {
   /** المحك الرسمي كما في كراسة المعلم */
   mastery?: string
   masteryNote?: string
+  source?: { url: string; label: string }
 }
 
 export const DOMAIN_LABEL: Record<SkillDomain, string> = {
@@ -28,6 +30,7 @@ export const DOMAIN_LABEL: Record<SkillDomain, string> = {
   writing: 'كتابة وإملاء',
   vocab: 'مفردات وفهم',
   listening: 'استماع',
+  math: 'رياضيات',
 }
 
 export const DOMAIN_SHORT: Record<SkillDomain, string> = {
@@ -35,9 +38,11 @@ export const DOMAIN_SHORT: Record<SkillDomain, string> = {
   writing: 'كتابة',
   vocab: 'فهم',
   listening: 'استماع',
+  math: 'رياضيات',
 }
 
 export const CRITERIA: Criterion[] = [
+  ...PILOT_CRITERIA,
   // ---------- الصف الأول ----------
   { code: '1/1', grade: 1, num: 1, domain: 'reading', text: 'قراءة الحروف الهجائية كاملة بأصواتها القصيرة والطويلة والساكنة.', mastery: '100%', masteryNote: 'قراءة الحروف الثمانية والعشرين كلها بصوت واضح' },
   { code: '2/1', grade: 1, num: 2, domain: 'writing', text: 'كتابة الحروف الهجائية كاملة بأشكالها المختلفة من الذاكرة البعيدة.', mastery: '100%' },
@@ -100,6 +105,7 @@ export const GRADE_LABEL: Record<number, string> = {
   4: 'الصف الرابع',
   5: 'الصف الخامس',
   6: 'الصف السادس',
+  7: 'الأول المتوسط',
 }
 
 // ============================================================
@@ -122,6 +128,7 @@ export interface QuizItem {
   options: string[]
   answer: number
   hint?: string
+  optionHints?: Record<number, string>
 }
 
 export interface KitActivity {
@@ -144,6 +151,10 @@ export interface SkillKit {
 
 export { KITS_READING } from './kits-reading'
 export { KITS_WRITING } from './kits-writing'
-export const KITS: Record<string, SkillKit> = { ...KITS_READING_FULL, ...KITS_WRITING_FULL }
+export const KITS: Record<string, SkillKit> = { ...KITS_READING_FULL, ...KITS_WRITING_FULL, ...PILOT_KITS }
+
+export function levelLabel(level: number) {
+  return level === 7 ? GRADE_LABEL[level] : `${GRADE_LABEL[level]} الابتدائي`
+}
 
 export const KIT_CODES = Object.keys(KITS)
