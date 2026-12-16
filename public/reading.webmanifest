@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "مدارج · هيّا نقرأ بذكاء",
+  "short_name": "مدارج",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./#/app/reading",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f0df",
+  "theme_color": "#233c9f",
+  "icons": [
+    { "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

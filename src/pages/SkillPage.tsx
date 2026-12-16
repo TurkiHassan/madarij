@@ -3,8 +3,8 @@ import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
+import { todayISO } from '../lib/date'
 import './skill-materials.css'
-import { TODAY } from '../data/seed'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
 import { initials } from '../lib/format'
@@ -472,12 +472,38 @@ function TallyPlayer({
    صفحة المهارة
 ---------------------------------------------------------------- */
 
-export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId, publicLesson = false }: {
+export function PublicSkillLesson({ codeSlug }: { codeSlug: string }) {
+  const code = codeSlug.replace('-', '/')
+  const criterion = criterionByCode(code)
+  const kit = KITS[code]
+  const [publicScore, setPublicScore] = useState<number>()
+
+  if (criterion && kit) {
+    const practice = kit.activities[0]
+    return (
+      <main className="public-lesson" dir="rtl">
+        <h1>{criterion.text}</h1>
+        <Deck slides={kit.slides} />
+        {practice && (publicScore === undefined ? (
+          <PracticePlayer activity={practice} studentName="تدريب ذاتي" studentColor="#2947c8"
+            onFinish={setPublicScore} onExit={() => go('/')} />
+        ) : (
+          <p role="status">نتيجة التدريب: {publicScore} من {practice.items.length}{' '}
+            <button type="button" className="btn btn-ghost" onClick={() => setPublicScore(undefined)}>أعد التدريب</button>
+          </p>
+        ))}
+      </main>
+    )
+  }
+
+  return <main className="public-lesson" dir="rtl"><p>الدرس غير متاح.</p></main>
+}
+
+export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId }: {
   codeSlug: string
   tab?: SkillTab
   studentId?: string
   goalId?: string
-  publicLesson?: boolean
 }) {
   const { state, addResult } = useStore()
   const code = codeSlug.replace('-', '/')
@@ -487,7 +513,6 @@ export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId, publicLes
   const [selected, setSelected] = useState(studentId ?? state.students[0]?.id ?? '')
   const student = state.students.find((s) => s.id === selected) ?? state.students[0]
   const goal = student?.goals.find((item) => item.id === goalId && item.skillCode === code)
-  const [publicScore, setPublicScore] = useState<number>()
   const [copied, setCopied] = useState(false)
   const [activeActivity, setActiveActivity] = useState<string | null>(null)
   const [assessRunning, setAssessRunning] = useState(false)
@@ -527,31 +552,11 @@ export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId, publicLes
     : 'الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.'
   const hasWorksheet = code === '5/1' || Boolean(criterion.source)
 
-  if (publicLesson && kit) {
-    const practice = kit.activities[0]
-    return (
-      <main className="public-lesson" dir="rtl">
-        <h1>{criterion.text}</h1>
-        <Deck slides={kit.slides} />
-        {practice && (publicScore === undefined ? (
-          <PracticePlayer activity={practice} studentName="تدريب ذاتي" studentColor="#2947c8"
-            onFinish={setPublicScore} onExit={() => go('/')} />
-        ) : (
-          <p role="status">نتيجة التدريب: {publicScore} من {practice.items.length}{' '}
-            <button type="button" className="btn btn-ghost" onClick={() => setPublicScore(undefined)}>أعد التدريب</button>
-          </p>
-        ))}
-      </main>
-    )
-  }
-
-  if (publicLesson) return <main className="public-lesson" dir="rtl"><p>الدرس غير متاح.</p></main>
-
   const saveResult = (score: number, total: number, kind: 'نشاط' | 'تقويم ختامي', activityId: string) => {
     if (!student) return
     const minutes = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000))
     addResult(student.id, {
-      date: TODAY,
+      date: todayISO(),
       activityId,
       score,
       total,
@@ -603,7 +608,7 @@ export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId, publicLes
               <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/skills')}>
                 عُد إلى المكتبة
               </button>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/student/abdullah/plan')}>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/students')}>
                 اربطه بهدف في خطة
               </button>
             </div>

@@ -49,6 +49,8 @@ export interface ActivityResult {
 
 export interface Student {
   id: string
+  code?: string
+  archivedAt?: string
   name: string
   grade: string
   classroom: string

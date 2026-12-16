@@ -8,6 +8,7 @@ export type IconName =
   | 'note'
   | 'book'
   | 'arrow'
+  | 'external-link'
   | 'check'
   | 'x'
   | 'search'
@@ -61,6 +62,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M4 12h15M14 6.5 19.5 12 14 17.5" />
     </>
   ),
+  'external-link': <path d="M13 5h6v6m0-6-8 8m8 1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />,
   check: <path d="m4 12.5 5 5L20 6.5" />,
   x: <path d="M6 6l12 12M18 6 6 18" />,
   search: (

@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { useAuth } from '../account/auth'
+import { todayISO } from '../lib/date'
 import { AppShell } from '../components/AppShell'
 import { LineChart, Progress } from '../components/Charts'
 import { LevelSelect } from '../components/LevelSelect'
@@ -42,6 +44,7 @@ function nextStep(s: Student) {
   const p = latestProbe(s)
   if (!p) return 'ابدأ بمسبار قصير لتأسيس خط الأساس قبل تعديل الخطة.'
   const goal = s.goals[0]
+  if (!goal) return 'أضف هدفًا فرديًا للاستفادة من نتائج القياس.'
   if (p.value >= goal.target) return 'الهدف تحقق. راجع الخطة وحدد هدفًا جديدًا بمستوى أعلى.'
   const delta = probeDelta(s)
   if (delta !== null && delta < 0)
@@ -209,7 +212,7 @@ function AddGoal({ student }: { student: Student }) {
   const [baseline, setBaseline] = useState(40)
   const [target, setTarget] = useState(80)
   const [unit, setUnit] = useState('نسبة الإتقان')
-  const [due, setDue] = useState('2026-12-24')
+  const [due, setDue] = useState(() => todayISO(new Date(Date.now() + 21 * 86400000)))
   const [skillCode, setSkillCode] = useState('')
   const [level, setLevel] = useState(0)
 
@@ -362,6 +365,8 @@ function AddGoal({ student }: { student: Student }) {
 
 export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab }) {
   const { state } = useStore()
+  const { actor } = useAuth()
+  const teacherName = actor?.role === 'teacher' ? actor.name : ''
   const student = state.students.find((s) => s.id === id)
 
   if (!student) {
@@ -395,11 +400,12 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               <span>·</span>
               <span>{student.classroom}</span>
               <span>·</span>
-              <span>المعلمة: أ. لمياء العسيري</span>
+              <span>المعلّم: {teacherName}</span>
             </div>
           </div>
         </div>
         <div className="page-actions">
+          {student.code && <a className="btn btn-ghost" href={`#/app/reading/${student.code}`}>جلسة قراءة</a>}
           <button className="btn btn-primary" type="button" onClick={() => go(`/app/probe/${student.id}`)}>
             <Icon name="probe" size={17} />
             سجّل مسبارًا
@@ -432,7 +438,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           <div>
             <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>آخر قياس</div>
             <div style={{ fontSize: '1.5em', fontWeight: 600 }}>{p?.value ?? '—'}</div>
-            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal.unit}</div>
+            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal?.unit ?? 'كلمة/دقيقة'}</div>
           </div>
           <div>
             <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>تغير الأسبوع</div>
@@ -536,10 +542,10 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                 <span className="chip chip-sea">8 أسابيع</span>
               </div>
               <div className="panel-body">
-                <LineChart points={points} target={goal.target} unit={goal.unit} height={200} compact />
+                <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} height={200} compact />
                 <div className="chart-legend">
                   <span className="legend-item"><i className="legend-dot" /> القياس الأسبوعي</span>
-                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal.target}</span>
+                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal?.target ?? '—'}</span>
                 </div>
                 <button
                   className="btn btn-ghost btn-sm"
@@ -598,18 +604,18 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         <div className="dash-col">
           <section className="panel">
             <div className="panel-head">
-              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {goal.title}</h2>
+              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {goal?.title ?? 'الطلاقة القرائية'}</h2>
               <button className="btn btn-primary btn-sm" type="button" onClick={() => go(`/app/probe/${student.id}`)}>
                 سجّل مسبارًا
               </button>
             </div>
             <div className="panel-body">
-              <LineChart points={points} target={goal.target} unit={goal.unit} />
+              <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} />
               <div className="chart-legend">
                 <span className="legend-item"><i className="legend-dot" /> كلمة صحيحة/دقيقة</span>
-                <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal.target}</span>
+                <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal?.target ?? '—'}</span>
                 <span className="legend-item">
-                  <i className="legend-dot sage" /> خط الأساس {goal.baseline}
+                  <i className="legend-dot sage" /> خط الأساس {goal?.baseline ?? '—'}
                 </span>
               </div>
             </div>
@@ -739,8 +745,9 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               </div>
               <div style={{ textAlign: 'left' }}>
                 <small>تاريخ التقرير</small>
-                <b style={{ display: 'block', fontSize: 13, marginTop: 3 }}>21 نوفمبر 2026</b>
-                <small style={{ marginTop: 6, display: 'block' }}>المعلمة: أ. لمياء العسيري</small>
+                <b style={{ display: 'block', fontSize: 13, marginTop: 3 }}>{fmtDate(todayISO())}</b>
+                <small style={{ marginTop: 6, display: 'block' }}>المعلّم: {teacherName}</small>
+                {actor?.role === 'teacher' && actor.school && <small style={{ display: 'block' }}>{actor.school}</small>}
               </div>
             </div>
 
@@ -761,10 +768,11 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
 
             <section className="report-section">
               <h3>الهدف الحالي</h3>
+              {goal ? <>
               <div className="report-goal">
                 <b>
                   {goal.skillCode && <span className="chip chip-sea">م {goal.skillCode}</span>}{' '}
-                  {goal.title !== DOMAIN_LABEL[goal.domain] ? `${DOMAIN_LABEL[goal.domain]} — ${goal.title}` : goal.title}
+                  {goal.title !== DOMAIN_LABEL[goal.domain] ? `${DOMAIN_LABEL[goal.domain]} — ${goal?.title ?? 'الطلاقة القرائية'}` : goal.title}
                 </b>
                 {goal.statement}
                 {goal.level && <small style={{ display: 'block' }}>
@@ -777,9 +785,10 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                 )}
               </div>
               <p>
-                خط الأساس {goal.baseline}، والمعيار {targetLabel(goal)}، وتاريخ المراجعة{' '}
+                خط الأساس {goal?.baseline ?? '—'}، والمعيار {targetLabel(goal)}، وتاريخ المراجعة{' '}
                 {fmtDate(goal.due)}.
               </p>
+              </> : <p>لا يوجد هدف فردي محفوظ بعد.</p>}
             </section>
 
             {student.goals.some((item) => item.homePractice) && (
@@ -792,9 +801,9 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
             )}
             <section className="report-section">
               <h3>ملخص القياسات</h3>
-              <LineChart points={points} target={goal.target} unit={goal.unit} height={210} />
+              <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} height={210} />
               <p>
-                آخر قياس {p?.value} {goal.unit} بتاريخ {p ? fmtDate(p.date) : '—'}، بدقة{' '}
+                آخر قياس {p?.value} {goal?.unit ?? 'كلمة/دقيقة'} بتاريخ {p ? fmtDate(p.date) : '—'}، بدقة{' '}
                 {p?.accuracy ?? '—'}%. التغير عن القياس السابق{' '}
                 {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}`} كلمة/دقيقة.
               </p>

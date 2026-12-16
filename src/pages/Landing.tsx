@@ -1,3 +1,4 @@
+import { useAuth } from '../account/auth'
 import React, { useLayoutEffect, useState } from 'react'
 import { LineChart } from '../components/Charts'
 import { Icon } from '../components/Icon'
@@ -200,7 +201,7 @@ export function GoalBuilder() {
           <span className="copy-note" aria-live="polite">
             {copied ? 'نُسخ الهدف.' : ''}
           </span>
-          <button className="link-arrow" onClick={() => go('/app/student/abdullah/plan')} type="button">
+          <button className="link-arrow" onClick={() => go('/app/students')} type="button">
             شاهده في الخطة
             <Icon name="arrow" size={16} />
           </button>
@@ -291,8 +292,8 @@ const FAQS = [
     a: 'لا. مدارج يعمل بجانب الأنظمة المدرسية: يبني الخطة، ويجمع أدلة التقدم، ويصدر تقريرًا يمكن نقل ما تحتاجه منه. لا يدّعي أنه بديل رسمي لأي نظام.',
   },
   {
-    q: 'أين تُحفظ بيانات الطلاب في هذا النموذج؟',
-    a: 'في هذا النموذج التجريبي لا يُرسل شيء إلى خادم. كل اسم أو مسبار أو ملاحظة تُدخله يبقى في متصفح جهازك، ويمكنك مسحه من صفحة «الملاحظات» في أي وقت.',
+    q: 'أين تُحفظ بيانات الطلاب؟',
+    a: 'تُحفظ بيانات الصف على خادم مدارج داخل حساب المعلّم. يفتح التلميذ نشاطه برمز مؤقت، وتبقى ملفات الصف متاحة للمعلّم من حسابه.',
   },
   {
     q: 'هل يعمل على الآيباد والجوال؟',
@@ -313,6 +314,12 @@ const FAQS = [
 ]
 
 export function Landing() {
+  const { actor, status, registrationOpen } = useAuth()
+  const signedIn = actor?.role === 'teacher'
+  const loginAction = signedIn ? 'لوحة المعلّم' : 'تسجيل الدخول'
+  const canRegister = !signedIn && (status !== 'ready' || registrationOpen)
+  const startRoute = canRegister ? '/register' : signedIn ? '/app' : '/login'
+  const startLabel = canRegister ? 'أنشئ حساب معلّم' : loginAction
   useReveal()
   const board = STUDENTS[0]
   const latest = latestProbe(board)!
@@ -345,8 +352,8 @@ export function Landing() {
           <button type="button" onClick={() => jump('arabic')}>خصوصية العربية</button>
           <button type="button" onClick={() => jump('faq')}>الأسئلة</button>
         </nav>
-        <button className="cl-navcta" type="button" onClick={() => go('/app')}>
-          افتح ملفًا
+        <button className="cl-navcta" type="button" onClick={() => go(signedIn ? '/app' : '/login')}>
+          {loginAction}
           <Icon name="arrow" size={15} />
         </button>
       </header>
@@ -364,8 +371,8 @@ export function Landing() {
               يعمل. كل ذلك في ملف واحد، بلا أوراق ضائعة.
             </p>
             <div className="cl-actions">
-              <button className="cl-cta" type="button" onClick={() => go('/app/student/abdullah')}>
-                افتح ملف عبدالله
+              <button className="cl-cta" type="button" onClick={() => go(startRoute)}>
+                {startLabel}
                 <Icon name="arrow" size={16} />
               </button>
               <button className="cl-ghost" type="button" onClick={() => jump('cycle')}>
@@ -374,7 +381,7 @@ export function Landing() {
             </div>
             <p className="cl-footnote">
               <span className="cl-footnote-tape" aria-hidden="true" />
-              عبدالله يحتاج خمس دقائق هادئة قبل أن يبدأ. هذه أول جملة في خطته.
+              خطة عبدالله المعروضة مثال توضيحي ببيانات افتراضية.
             </p>
           </div>
 
@@ -435,7 +442,7 @@ export function Landing() {
                 <span>ملاحظة المعلم · الأربعاء</span>
               </div>
 
-              <button className="cl-board-link" type="button" onClick={() => go('/app/student/abdullah')}>
+              <button className="cl-board-link" type="button" onClick={() => go('/app/students')}>
                 افتح الخطة كاملة
                 <Icon name="arrow" size={15} />
               </button>
@@ -732,14 +739,13 @@ export function Landing() {
           <div className="cl-wrap cl-cta-inner">
             <div className="cl-cta-paper">
               <span className="cl-tape cl-tape--cta" aria-hidden="true" />
-              <h2>خذ النموذج إلى اجتماع المعلمين.</h2>
+              <h2>ابدأ بإعداد صفك في مدارج.</h2>
               <p>
-                افتحه على الآيباد، جرّب مسبارًا مع طالب، ثم سجّل ملاحظتك من زر «ملاحظة» في كل
-                شاشة. الملاحظات تُجمع في مكان واحد وتُصدَّر بضغطة.
+                أنشئ حسابك باسم مدرستك، وأضف أول طالب، ثم اختر له درسًا أو نشاطًا يناسب هدفه.
               </p>
               <div className="cl-cta-actions">
-                <button className="cl-cta" type="button" onClick={() => go('/app')}>
-                  افتح لوحة اليوم
+                <button className="cl-cta" type="button" onClick={() => go(startRoute)}>
+                  {startLabel}
                   <Icon name="arrow" size={16} />
                 </button>
                 <button className="cl-ghost cl-ghost--dark" type="button" onClick={() => go('/app/guide')}>
@@ -767,8 +773,8 @@ export function Landing() {
           </div>
           <div className="cl-footer-side">
             <div className="cl-footer-links">
-              <button type="button" onClick={() => go('/app')}>النموذج التجريبي</button>
-              <button type="button" onClick={() => go('/app/guide')}>دليل العرض</button>
+              <button type="button" onClick={() => go('/app')}>لوحة المعلّم</button>
+              <button type="button" onClick={() => go('/app/guide')}>دليل الاستخدام</button>
               <button type="button" onClick={() => go('/app/feedback')}>ملاحظات المعلمين</button>
             </div>
             <div className="cl-footer-stack" aria-hidden="true">
@@ -779,9 +785,22 @@ export function Landing() {
           </div>
         </div>
         <p className="cl-footer-note">
-          نموذج تجريبي ٢٠٢٦ — البيانات المعروضة وهمية، والملاحظات تُحفظ على جهازك. صُمم لمعلمي
-          صعوبات التعلم في المرحلة الابتدائية.
+          أُعدّ مدارج لمعلّمي صعوبات التعلّم في المرحلة الابتدائية. الأمثلة في هذه الصفحة تستخدم بيانات افتراضية.
         </p>
+        <div className="cl-footer-credits">
+          <div className="cl-footer-credit">
+            <span>حقوق الفكرة</span>
+            <strong>الأستاذة / شيماء الجعيد</strong>
+          </div>
+          <div className="cl-footer-credit">
+            <span>التصميم</span>
+            <a className="cl-portfolio-link" href="https://turki-portfolio-ivory.vercel.app/"
+              target="_blank" rel="noopener noreferrer" aria-label="NeverMind، صفحة تركي الشخصية، تفتح في تبويب جديد">
+              <strong dir="ltr">NeverMind</strong>
+              <span className="cl-portfolio-icon"><Icon name="external-link" size={17} /></span>
+            </a>
+          </div>
+        </div>
       </footer>
     </div>
   )

@@ -6,6 +6,8 @@ import './styles.css'
 import './styles/landing-cl.css'
 import './styles/app-cl.css'
 import './styles/skills.css'
+import './styles/reading.css'
+import './styles/account.css'
 import './styles/atlas.css'
 import '@atlas/ui/styles.css'
 import '@atlas/ui/notifications/styles.css'
@@ -18,7 +20,7 @@ import {
 } from '@atlas/ui'
 import { Notifications } from '@atlas/ui/notifications'
 import { App } from './App'
-import { StoreProvider } from './store'
+import { AuthProvider } from './account/auth'
 
 /** لوحة مدارج المرجانية — من فاتح إلى غامق (Mantine يتطلب ١٠ درجات) */
 const CORAL = [
@@ -70,10 +72,15 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         forceColorScheme="light"
       >
         <Notifications position="bottom-center" limit={3} zIndex={200} />
-        <StoreProvider>
+        <AuthProvider>
           <App />
-        </StoreProvider>
+        </AuthProvider>
       </MantineProvider>
     </DirectionProvider>
   </React.StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(new URL('reading-sw.js', document.baseURI))
+    .catch(() => { /* The online app remains available when offline setup fails. */ })
+}

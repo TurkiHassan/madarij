@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { todayISO } from '../lib/date'
 import { levelLabel } from '../data/skills'
 import { LevelSelect } from '../components/LevelSelect'
 import { AppShell } from '../components/AppShell'
@@ -6,7 +7,7 @@ import { Icon } from '../components/Icon'
 import { LineChart } from '../components/Charts'
 import { useStore } from '../store'
 import { go } from '../router'
-import { PASSAGES, TODAY, goalProbes, latestProbe } from '../data/seed'
+import { PASSAGES, goalProbes, latestProbe } from '../data/seed'
 import { fmtDateShort, initials, targetLabel } from '../lib/format'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
@@ -63,7 +64,7 @@ export function ProbePage({ studentId, goalId }: { studentId?: string; goalId?: 
   }, [phase, seconds])
 
   const elapsed = 60 - seconds
-  const rawAccuracy = correct + errors > 0 ? Math.round((correct / (correct + errors)) * 100) : 100
+  const rawAccuracy = correct + errors > 0 ? Math.round((correct / (correct + errors)) * 100) : 0
   const value = useMemo(() => {
     if (phase !== 'result') return 0
     if (seconds === 0) return correct
@@ -89,7 +90,7 @@ export function ProbePage({ studentId, goalId }: { studentId?: string; goalId?: 
   function save() {
     if (!student || !passage) return
     saveProbe(student.id, {
-      date: TODAY,
+      date: todayISO(),
       value,
       errors,
       accuracy: rawAccuracy,
@@ -120,7 +121,7 @@ export function ProbePage({ studentId, goalId }: { studentId?: string; goalId?: 
   }
 
   const previewPoints = student
-    ? [...(goal ? goalProbes(student, goal) : student.probes).map((p) => ({ date: p.date, value: p.value })), { date: TODAY, value }]
+    ? [...(goal ? goalProbes(student, goal) : student.probes).map((p) => ({ date: p.date, value: p.value })), { date: todayISO(), value }]
     : []
 
   return (
@@ -280,7 +281,7 @@ export function ProbePage({ studentId, goalId }: { studentId?: string; goalId?: 
             <div className="panel">
               <div className="panel-head">
                 <h2 className="panel-title">نتيجة المسبار</h2>
-                <span className="chip chip-sea">{fmtDateShort(TODAY)}</span>
+                <span className="chip chip-sea">{fmtDateShort(todayISO())}</span>
               </div>
               <div className="panel-body">
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>

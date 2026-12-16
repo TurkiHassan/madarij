@@ -552,6 +552,7 @@ export function goalMastery(student: Student, g: Goal): number | null {
   if (g.domain === 'fluency') {
     const p = latestProbe(student, g)
     if (!p) return null
+    if (g.target <= g.baseline) return p.value >= g.target ? 1 : 0
     return Math.max(0, Math.min(1, (p.value - g.baseline) / (g.target - g.baseline)))
   }
   const items = practiceResults(student, g)

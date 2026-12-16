@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { todayISO } from '../lib/date'
 import { LevelSelect } from '../components/LevelSelect'
 import { criterionByCode, levelLabel } from '../data/skills'
 import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
-import { ACTIVITIES, ACTIVITY_BY_ID, TODAY } from '../data/seed'
+import { ACTIVITIES, ACTIVITY_BY_ID } from '../data/seed'
 import { fmtDate, initials, targetLabel } from '../lib/format'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
@@ -105,7 +106,7 @@ export function ActivitiesPage({ studentId, goalId }: { studentId?: string; goal
     if (!activity || !student) return
     const minutes = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000))
     addResult(student.id, {
-      date: TODAY,
+      date: todayISO(),
       activityId: activity.id,
       score,
       total: activity.items.length,

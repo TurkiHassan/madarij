@@ -74,7 +74,7 @@ export function SkillsPage() {
           </p>
         </div>
         <div className="page-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => go('/app/student/abdullah/plan')}>
+          <button className="btn btn-ghost" type="button" onClick={() => go('/app/students')}>
             اربط معيارًا بخطة طالب
           </button>
         </div>
