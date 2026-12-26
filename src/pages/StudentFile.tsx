@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useAuth } from '../account/auth'
+import { StudentRecord } from './StudentRecord'
 import { todayISO } from '../lib/date'
 import { AppShell } from '../components/AppShell'
 import { LineChart, Progress } from '../components/Charts'
@@ -35,20 +36,22 @@ const TABS = [
   { id: 'plan', label: 'الخطة الفردية' },
   { id: 'progress', label: 'التقدم' },
   { id: 'activities', label: 'الأنشطة' },
+  { id: 'record', label: 'سجل الأعمال' },
   { id: 'report', label: 'التقرير' },
 ] as const
 
 export type Tab = (typeof TABS)[number]['id']
 
 function nextStep(s: Student) {
-  const p = latestProbe(s)
-  if (!p) return 'ابدأ بمسبار قصير لتأسيس خط الأساس قبل تعديل الخطة.'
   const goal = s.goals[0]
   if (!goal) return 'أضف هدفًا فرديًا للاستفادة من نتائج القياس.'
+  if (goal.domain !== 'fluency') return 'راجع نتائج الأنشطة والتقويم المرتبطة بالهدف قبل تعديل الخطة.'
+  const p = latestProbe(s, goal)
+  if (!p) return 'ابدأ بمسبار قصير لتأسيس خط الأساس قبل تعديل الخطة.'
   if (p.value >= goal.target) return 'الهدف تحقق. راجع الخطة وحدد هدفًا جديدًا بمستوى أعلى.'
-  const delta = probeDelta(s)
+  const delta = probeDelta({ ...s, probes: goalProbes(s, goal) })
   if (delta !== null && delta < 0)
-    return 'انخفض القياس عن الأسبوع الماضي. جرّب نصًا أقصر، وأعد تدريس الكلمات الصعبة قبل المسبار القادم.'
+    return 'انخفض القياس عن القياس السابق. جرّب نصًا أقصر، وأعد تدريس الكلمات الصعبة قبل المسبار القادم.'
   if (delta === 0) return 'القياس ثابت. ثبّت الاستراتيجية أسبوعًا آخر، وغيّر النص لاختبار التعميم.'
   if (p.accuracy < 92)
     return 'الدقة أقل من المستهدف. خصص خمس دقائق للقراءة الزوجية مع تصحيح فوري قبل رفع السرعة.'
@@ -380,8 +383,10 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
   }
 
   const goal = student.goals[0]
-  const history = goal.domain === 'fluency' ? goalProbes(student, goal) : student.probes
-  const p = latestProbe(student, goal.domain === 'fluency' ? goal : undefined)
+  const readingGoal = student.goals.find(item => item.domain === 'fluency')
+  const history = (readingGoal ? goalProbes(student, readingGoal) : [...student.probes])
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const p = history.at(-1)
   const delta = probeDelta({ ...student, probes: history })
   const points = history.map(({ date, value }) => ({ date, value }))
   const lastResults = [...student.results].sort((a, b) => b.date.localeCompare(a.date))
@@ -438,10 +443,10 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           <div>
             <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>آخر قياس</div>
             <div style={{ fontSize: '1.5em', fontWeight: 600 }}>{p?.value ?? '—'}</div>
-            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal?.unit ?? 'كلمة/دقيقة'}</div>
+            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{readingGoal?.unit ?? 'كلمة/دقيقة'}</div>
           </div>
           <div>
-            <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>تغير الأسبوع</div>
+            <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>التغير عن آخر قياس</div>
             <div
               style={{
                 fontSize: '1.5em',
@@ -461,7 +466,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                 return m === null ? '—' : `${Math.round(m * 100)}%`
               })()}
             </div>
-            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>حتى آخر مسبار</div>
+            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal?.domain === 'fluency' ? 'حتى آخر مسبار' : goal ? 'بحسب الأنشطة' : 'لم يُحدّد هدف بعد'}</div>
           </div>
         </div>
       </div>
@@ -470,6 +475,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         {TABS.map((t) => (
           <button
             key={t.id}
+            aria-current={tab === t.id ? 'page' : undefined}
             className={`tab ${tab === t.id ? 'active' : ''}`}
             type="button"
             onClick={() => go(`/app/student/${student.id}/${t.id}`)}
@@ -530,7 +536,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
             </div>
             <div style={{ marginTop: 16 }}>
               <button className="btn btn-ghost" type="button" onClick={() => go(`/app/student/${student.id}/plan`)}>
-                عدّل الخطة الفردية
+                {goal ? 'عدّل الخطة الفردية' : 'أضف أول هدف للطالب'}
               </button>
             </div>
           </div>
@@ -539,13 +545,13 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
             <section className="panel">
               <div className="panel-head">
                 <h2 className="panel-title">خط الطلاقة القرائية</h2>
-                <span className="chip chip-sea">8 أسابيع</span>
+                <span className="chip chip-sea">{points.length} قياسات</span>
               </div>
               <div className="panel-body">
-                <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} height={200} compact />
+                <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} height={200} compact />
                 <div className="chart-legend">
                   <span className="legend-item"><i className="legend-dot" /> القياس الأسبوعي</span>
-                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal?.target ?? '—'}</span>
+                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {readingGoal?.target ?? '—'}</span>
                 </div>
                 <button
                   className="btn btn-ghost btn-sm"
@@ -604,18 +610,18 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         <div className="dash-col">
           <section className="panel">
             <div className="panel-head">
-              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {goal?.title ?? 'الطلاقة القرائية'}</h2>
+              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {readingGoal?.title ?? 'الطلاقة القرائية'}</h2>
               <button className="btn btn-primary btn-sm" type="button" onClick={() => go(`/app/probe/${student.id}`)}>
                 سجّل مسبارًا
               </button>
             </div>
             <div className="panel-body">
-              <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} />
+              <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} />
               <div className="chart-legend">
                 <span className="legend-item"><i className="legend-dot" /> كلمة صحيحة/دقيقة</span>
-                <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal?.target ?? '—'}</span>
+                <span className="legend-item"><i className="legend-dot coral" /> الهدف {readingGoal?.target ?? '—'}</span>
                 <span className="legend-item">
-                  <i className="legend-dot sage" /> خط الأساس {goal?.baseline ?? '—'}
+                  <i className="legend-dot sage" /> خط الأساس {readingGoal?.baseline ?? '—'}
                 </span>
               </div>
             </div>
@@ -624,7 +630,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">سجل القياسات</h2>
-              <span className="chip chip-sand">{student.probes.length} مسبارًا</span>
+              <span className="chip chip-sand">{history.length} مسبارًا</span>
             </div>
             <div className="panel-body" style={{ padding: 0 }}>
               <table className="table">
@@ -639,7 +645,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                   </tr>
                 </thead>
                 <tbody>
-                  {[...student.probes].reverse().map((probe) => (
+                  {[...history].reverse().map((probe) => (
                     <tr key={probe.id}>
                       <td>{fmtDate(probe.date)}</td>
                       <td style={{ color: 'var(--muted)' }}>{probe.passage}</td>
@@ -719,6 +725,8 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           </section>
         </div>
       )}
+
+      {tab === 'record' && <StudentRecord key={student.id} student={student} teacher={teacherName} />}
 
       {tab === 'report' && (
         <div>
@@ -800,13 +808,13 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               </section>
             )}
             <section className="report-section">
-              <h3>ملخص القياسات</h3>
-              <LineChart points={points} target={goal?.target} unit={goal?.unit ?? 'كلمة/دقيقة'} height={210} />
-              <p>
-                آخر قياس {p?.value} {goal?.unit ?? 'كلمة/دقيقة'} بتاريخ {p ? fmtDate(p.date) : '—'}، بدقة{' '}
+              <h3>قياسات الطلاقة القرائية</h3>
+              <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} height={210} />
+              {p && <p>
+                آخر قياس {p.value} {readingGoal?.unit ?? 'كلمة/دقيقة'} بتاريخ {fmtDate(p.date)}، بدقة{' '}
                 {p?.accuracy ?? '—'}%. التغير عن القياس السابق{' '}
                 {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}`} كلمة/دقيقة.
-              </p>
+              </p>}
             </section>
 
             <section className="report-section">

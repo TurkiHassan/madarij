@@ -10,7 +10,7 @@ type Store = {
   sync: 'saved' | 'saving' | 'error' | 'conflict'
   syncError: string
   flush: () => Promise<void>
-  reload: () => Promise<void>
+  reload: () => Promise<boolean>
   saveProbe: (studentId: string, probe: Omit<Probe, 'id'>) => void
   updateGoal: (studentId: string, goal: Goal) => void
   addGoal: (studentId: string, goal: Goal) => void
@@ -36,20 +36,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   async function reload() {
     const request = ++loadSequence.current
+    const initial = stateRef.current
     if (running.current) await running.current.catch(() => {})
+    const outdated = () => request !== loadSequence.current || initial !== stateRef.current
     try {
       const loaded = await api<Workspace>('/workspace')
-      if (request !== loadSequence.current) return
+      if (outdated()) return false
       revision.current = loaded.revision
       savedRef.current = loaded.state
       stateRef.current = loaded.state
       setState(loaded.state)
       setSync('saved')
       setSyncError('')
+      return true
     } catch (error) {
-      if (request !== loadSequence.current) return
-      setSync('error')
-      setSyncError((error as Error).message)
+      if (outdated()) return false
+      if (!initial || initial !== savedRef.current) {
+        setSync(initial ? 'conflict' : 'error')
+        setSyncError((error as Error).message)
+      }
+      return false
     }
   }
 

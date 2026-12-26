@@ -23,7 +23,7 @@ import { AppShell } from './components/AppShell'
 import { go } from './router'
 
 
-const TABS: Tab[] = ['overview', 'plan', 'progress', 'activities', 'report']
+const TABS: Tab[] = ['overview', 'plan', 'progress', 'activities', 'record', 'report']
 
 const SKILL_TABS: SkillTab[] = ['deck', 'activities', 'assess', 'worksheet']
 

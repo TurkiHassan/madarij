@@ -21,7 +21,18 @@ const DAY = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
 })
 
 export function Dashboard() {
-  const { state } = useStore()
+  const { state, sync, reload } = useStore()
+  const [refreshing, setRefreshing] = React.useState(false)
+  const [notice, setNotice] = React.useState('')
+
+  async function refreshClass() {
+    setRefreshing(true)
+    setNotice('')
+    const updated = await reload()
+    setRefreshing(false)
+    setNotice(updated ? 'تم تحديث بيانات الصف من الخادم.' : 'تعذّر التحديث. احتفظنا بالبيانات المعروضة، حاول مجددًا.')
+  }
+
   const { actor } = useAuth()
   const { students, feedback } = state
 
@@ -70,6 +81,8 @@ export function Dashboard() {
           </p>
         </div>
         <div className="page-actions">
+          <button className="btn btn-ghost btn-sm" type="button" disabled={refreshing || sync !== 'saved'}
+            onClick={refreshClass}>{refreshing ? 'جارٍ التحديث…' : 'تحديث بيانات الصف'}</button>
           <a className="btn btn-primary" href="#/app/students">أدر قائمة الطلاب</a>
           <a className="btn btn-ghost" href="#/app/reading">
             <Icon name="book" size={17} />
@@ -85,6 +98,7 @@ export function Dashboard() {
           </button>
         </div>
       </div>
+      {notice && <p role="status" className="page-sub">{notice}</p>}
 
       <div className="stats">
         <div className="stat">
