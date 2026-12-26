@@ -14,12 +14,14 @@ export function ReadingPlayer({ id }: { id: string }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const changing = useRef(false)
-  const [large, setLarge] = useState(false)
+  const [sizeOverride, setLarge] = useState<boolean>()
   const [retry, setRetry] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const studentMode = actor?.role === 'student'
   const session = view?.session
   const setup = session?.setup
+  const clearView = setup?.kind === 'lesson' && setup.clearView
+  const large = sizeOverride ?? Boolean(clearView)
   const unit = setup?.kind === 'lesson' ? units.find(({ id: unitId }) => unitId === setup.unitId) : undefined
   const items = view?.items ?? []
   const active = items.find((item) => item.id === session?.pendingReview) ?? items.find((item) => !session?.attempts[item.id])
@@ -78,7 +80,7 @@ export function ReadingPlayer({ id }: { id: string }) {
   const skipped = items.filter((item) => session?.attempts[item.id]?.selected === null)
 
   return (
-    <main className="reading-student" dir="rtl">
+    <main className={clearView ? 'reading-student clear-view' : 'reading-student'} dir="rtl">
       <header className="reading-student-top">
         <button className="reading-button reading-secondary" type="button" disabled={busy}
           onClick={() => void returnToTeacher()}>{studentMode ? 'اخرج من النشاط' : 'العودة إلى المعلّم'}</button>
@@ -100,7 +102,7 @@ export function ReadingPlayer({ id }: { id: string }) {
           </div>
         ) : model && unit ? (
           <div className="reading-model">
-            <h2>شاهد كيف يفكّر معلّمك</h2>
+            <h2>{unit.goal}</h2><p>شاهد كيف يفكّر معلّمك</p>
             <Passage text={unit.model} size={large} onAudio={session.audioAllowed ? () => {} : undefined} />
             <p className="reading-note">{unit.demonstration}</p>
             <button className="reading-button reading-primary" type="button" disabled={busy}

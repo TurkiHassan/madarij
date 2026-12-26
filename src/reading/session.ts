@@ -13,7 +13,7 @@ export type Observation = {
 }
 
 export type Setup =
-  | { kind: 'lesson'; unitId: string; work: 'solo' | 'pair' | 'transfer' }
+  | { kind: 'lesson'; unitId: string; clearView?: boolean; work: 'solo' | 'pair' | 'transfer' }
   | { kind: 'assessment'; skill: Skill; phase: Phase }
   | { kind: 'game'; gameId: GameId }
 
@@ -47,7 +47,7 @@ export type Session = {
 }
 
 export function sessionId(code: string, setup: Setup) {
-  const task = setup.kind === 'lesson' ? setup.unitId + ':' + setup.work
+  const task = setup.kind === 'lesson' ? setup.unitId + ':' + setup.work + (setup.clearView ? ':clear' : '')
     : setup.kind === 'assessment' ? setup.phase + ':' + setup.skill : setup.gameId
   return `${code}:${setup.kind}:${task}`
 }

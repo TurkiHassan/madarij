@@ -18,6 +18,7 @@ export function ReadingTeacher({ initialCode = '' }: { initialCode?: string }) {
   const [code, setCode] = useState(initialCode)
   const [sessions, setSessions] = useState<Session[]>([])
   const [work, setWork] = useState<'pair' | 'solo' | 'transfer'>('pair')
+  const [clearView, setClearView] = useState(false)
   const [audio, setAudio] = useState(false)
   const [phase, setPhase] = useState<Phase>('before')
   const [skill, setSkill] = useState<Skill>('inference')
@@ -86,7 +87,7 @@ export function ReadingTeacher({ initialCode = '' }: { initialCode?: string }) {
       <div className="reading-teacher">
         <header className="reading-hero">
           <div>
-            <p>لغتي · الصف الثاني الابتدائي</p>
+            <p>لغتي · الثاني الابتدائي وتجربة للصف الثالث</p>
             <h1>هيّا نقرأ بذكاء</h1>
             <p>درّب التلميذ على فهم النص، ثم تابِع كيف يقرأ نصًا جديدًا.</p>
           </div>
@@ -141,7 +142,7 @@ export function ReadingTeacher({ initialCode = '' }: { initialCode?: string }) {
               {sessions.filter((session) => !session.finished).map(({ id, setup }) => {
                 const title = setup.kind === 'assessment' ? `${phases[setup.phase]} · ${skills[setup.skill]}`
                   : setup.kind === 'game' ? gameTitle(setup.gameId) : units.find((unit) => unit.id === setup.unitId)?.title
-                return <li key={id}><span>{title}</span>
+                return <li key={id}><span>{title}{setup.kind === 'lesson' && setup.clearView && ' · عرض مكبّر'}</span>
                   <button className="reading-button reading-secondary" type="button" onClick={() => resume(id)}>استأنف الجلسة</button>
                 </li>
               })}
@@ -158,11 +159,15 @@ export function ReadingTeacher({ initialCode = '' }: { initialCode?: string }) {
               </select>
             </label>
           </div>
+          <label className="reading-check">
+            <input type="checkbox" checked={clearView} onChange={e => setClearView(e.target.checked)} />
+            عرض مُكبّر عالي التباين للدروس · جلسة منفصلة بمسارها ونتيجتها
+          </label>
           <div className="reading-units">
             {units.map((unit, index) => {
-              const setup = { kind: 'lesson', unitId: unit.id, work } as const
+              const setup = { kind: 'lesson', unitId: unit.id, work, clearView } as const
               return <article key={unit.id}>
-                <p className="reading-kicker">الدرس {index + 1}</p>
+                <p className="reading-kicker">{unit.grade === 3 ? 'الثالث الابتدائي · تجربة' : 'الثاني الابتدائي · الدرس ' + (index + 1)}</p>
                 <h3>{unit.title}</h3><p>{unit.goal}</p>
                 <button className="reading-button reading-primary" type="button" disabled={busy} onClick={() => open(setup)}
                   aria-label={`${selectedLabel(setup)}: ${unit.title}`}>{selectedLabel(setup)}</button>
@@ -171,9 +176,9 @@ export function ReadingTeacher({ initialCode = '' }: { initialCode?: string }) {
           </div>
         </section>
         <section className="reading-panel" aria-labelledby="reading-games-title">
-          <h2 id="reading-games-title">ألعاب القراءة</h2>
+          <h2 id="reading-games-title">ألعاب القراءة والمسابقات</h2>
           <div className="reading-units">
-            {(['matching', 'detective', 'headline'] as GameId[]).map((gameId) => {
+            {(['matching', 'detective', 'headline', 'clues'] as GameId[]).map((gameId) => {
               const setup = { kind: 'game', gameId } as const
               const goal = gameId === 'matching' ? 'طابق الكلمة بمرادفها أو ضدّها بالنقر.' : gameRounds[gameId].goal
               return <article key={gameId}>

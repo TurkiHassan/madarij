@@ -98,7 +98,7 @@ function RoundsGame({ id, large, done }: { id: keyof typeof gameRounds; large: b
           <h2 role="status">{result === 'right' ? 'إجابة موفّقة!' : 'لنجرّب مرة أخرى'}</h2>
           <p>{result === 'right' && item.evidence ? `دليلك من النص: ${item.evidence[item.evidenceAnswer!]}`
             : result === 'right' ? 'عنوانك يجمع أهم ما حدث.'
-              : 'ارجع إلى النص واقرأ الجملتين قبل اختيار إجابتك.'}</p>
+              : 'ارجع إلى النص واقرأ العبارات قبل اختيار إجابتك.'}</p>
           <div className="reading-actions">
             {result === 'retry' && <button type="button" className="reading-button reading-primary"
               onClick={() => { setRetry(retry + 1); setResult(null) }}>حاول مجددًا</button>}
@@ -124,12 +124,12 @@ export function ReadingGame({ id, done, exit, message }: { id: GameId; done?: ()
   const [large, setLarge] = useState(false)
   const game = id === 'matching' ? undefined : gameRounds[id]
   return (
-    <main className="reading-student" dir="rtl">
+    <main className={large ? 'reading-student clear-view' : 'reading-student'} dir="rtl">
       <header className="reading-student-top">
         {exit ? <button className="reading-button reading-secondary" type="button" onClick={exit}>اخرج من النشاط</button>
           : <a href="#/app/reading">العودة إلى ألعاب القراءة</a>}
         {game && <button type="button" className="reading-button reading-secondary" aria-pressed={large}
-          onClick={() => setLarge(!large)}>خط أكبر</button>}
+          onClick={() => setLarge(!large)}>خط أكبر وتباين عالٍ</button>}
       </header>
       <div className="reading-sheet">
         <p className="reading-kicker">هيّا نقرأ بذكاء</p>

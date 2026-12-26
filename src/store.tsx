@@ -8,6 +8,8 @@ type Store = {
   state: AppState
   archivedStudents: Student[]
   sync: 'saved' | 'saving' | 'error' | 'conflict'
+  compare: () => Promise<string[]>
+  lastSave: string
   syncError: string
   flush: () => Promise<void>
   reload: () => Promise<boolean>
@@ -28,6 +30,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null)
   const [sync, setSync] = useState<Store['sync']>('saved')
   const [syncError, setSyncError] = useState('')
+  const [lastSave, setLastSave] = useState('')
   const stateRef = useRef<AppState | null>(null)
   const savedRef = useRef<AppState | null>(null)
   const revision = useRef(0)
@@ -86,6 +89,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         revision.current = saved.revision
         savedRef.current = pending
+        setLastSave(new Date().toLocaleTimeString('ar-SA'))
       }
       setSync('saved')
     })().catch((error) => {
@@ -124,7 +128,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store: Store = {
     state: { ...state, students: state.students.filter((student) => !student.archivedAt) },
     archivedStudents: state.students.filter((student) => Boolean(student.archivedAt)),
-    sync, syncError, flush, reload,
+    sync, lastSave, syncError, flush, reload,
+    async compare() {
+      const { state: remote } = await api<Workspace>('/workspace')
+      const local = stateRef.current!
+      const differences: string[] = []
+      if (local.fontScale !== remote.fontScale)
+        differences.push(`حجم الخط · هذا الجهاز ${local.fontScale}%، الخادم ${remote.fontScale}%`)
+      if (JSON.stringify(local.feedback) !== JSON.stringify(remote.feedback)) differences.push('تختلف ملاحظات المعلّم')
+      const fields = { goals: 'الأهداف', probes: 'المسابير', results: 'الأنشطة' } as const
+      const ids = new Set([...local.students, ...remote.students].map(student => student.id))
+      for (const id of ids) {
+        const here = local.students.find(student => student.id === id)
+        const there = remote.students.find(student => student.id === id)
+        if (!here || !there) {
+          differences.push(`${(here ?? there)?.name} · موجود في ${here ? 'هذا الجهاز' : 'الخادم'} فقط`)
+          continue
+        }
+        const { goals, probes, results, ...profile } = here
+        const { goals: otherGoals, probes: otherProbes, results: otherResults, ...otherProfile } = there
+        if (JSON.stringify(profile) !== JSON.stringify(otherProfile)) differences.push(here.name + ' · تختلف بيانات الملف')
+        for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+          if (JSON.stringify(here[key]) !== JSON.stringify(there[key]))
+            differences.push(`${here.name} · تختلف ${fields[key]} (هذا الجهاز ${here[key].length}، الخادم ${there[key].length})`)
+        }
+      }
+      return differences
+    },
     saveProbe: (id, value) => changeStudent(id, (student) => ({
       ...student, probes: [...student.probes, { ...value, id: crypto.randomUUID() }],
     })),

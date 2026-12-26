@@ -21,7 +21,7 @@ const DAY = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
 })
 
 export function Dashboard() {
-  const { state, sync, reload } = useStore()
+  const { state, sync, lastSave, reload } = useStore()
   const [refreshing, setRefreshing] = React.useState(false)
   const [notice, setNotice] = React.useState('')
 
@@ -98,6 +98,13 @@ export function Dashboard() {
           </button>
         </div>
       </div>
+      {sync === 'saved' && lastSave && <p className="page-sub" role="status">آخر حفظ من هذا الجهاز في الجلسة الحالية · {lastSave}</p>}
+      {!students.length && <section className="panel"><div className="panel-body">
+        <h2 className="panel-title">ابدأ بإعداد أول ملف</h2>
+        <ol><li><a href="#/app/students">أضف طالبًا إلى الصف</a></li>
+          <li>افتح ملفه واختر «الخطة الفردية» لإضافة هدف قابل للقياس.</li>
+          <li>سجّل مسبارًا للطلاقة أو نفّذ نشاطًا، ثم راجع «التقدم».</li></ol>
+      </div></section>}
       {notice && <p role="status" className="page-sub">{notice}</p>}
 
       <div className="stats">

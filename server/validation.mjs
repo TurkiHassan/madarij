@@ -48,10 +48,10 @@ export function workspace(value) {
 }
 
 export function readingSetup(value) {
-  if (value?.kind === 'game' && ['matching', 'detective', 'headline'].includes(value.gameId))
+  if (value?.kind === 'game' && ['matching', 'detective', 'headline', 'clues'].includes(value.gameId))
     return { kind: value.kind, gameId: value.gameId }
   if (value?.kind === 'lesson' && units.some(({ id }) => id === value.unitId) && ['solo', 'pair', 'transfer'].includes(value.work))
-    return { kind: value.kind, unitId: value.unitId, work: value.work }
+    return { kind: value.kind, unitId: value.unitId, work: value.work, ...(value.clearView === true ? { clearView: true } : {}) }
   if (value?.kind === 'assessment' && typeof value.skill === 'string' && typeof value.phase === 'string' &&
     Object.hasOwn(skills, value.skill) && Object.hasOwn(phases, value.phase))
     return { kind: value.kind, skill: value.skill, phase: value.phase }

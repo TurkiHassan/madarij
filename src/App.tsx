@@ -55,7 +55,7 @@ export function App() {
   }
   if (parts[0] === 'reading' && parts[1] === 'game') {
     const id = parts[2]
-    if (id === 'matching' || id === 'headline' || id === 'detective') return <ReadingGame key={id} id={id} />
+    if (id === 'matching' || id === 'headline' || id === 'detective' || id === 'clues') return <ReadingGame key={id} id={id} />
   }
   if (route === '/journey') return <Journey />
   return <Landing />
@@ -85,7 +85,7 @@ function TeacherRoutes({ route }: { route: string }) {
   if (parts[0] === 'app' && parts[1] === 'probe' && parts[2]) return <ProbePage key={route} studentId={parts[2]} goalId={parts[3]} />
   if (parts[0] === 'app' && parts[1] === 'student' && parts[2]) {
     const tab = TABS.includes(parts[3] as Tab) ? (parts[3] as Tab) : 'overview'
-    return <StudentFile id={parts[2]} tab={tab} />
+    return <StudentFile key={parts[2]} id={parts[2]} tab={tab} />
   }
   if (parts[0] === 'app' && parts[1] === 'skill' && parts[2]) {
     const tab = SKILL_TABS.includes(parts[3] as SkillTab) ? (parts[3] as SkillTab) : 'deck'

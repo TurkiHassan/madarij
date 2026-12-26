@@ -16,6 +16,24 @@ const LINKS: { path: string; label: string; icon: IconName }[] = [
   { path: '/app/guide', label: 'دليل الاستخدام', icon: 'book' },
 ]
 
+function CompareChanges() {
+  const { compare } = useStore()
+  const [summary, setSummary] = useState<string[]>()
+  const [busy, setBusy] = useState(false)
+  return <div>
+    <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => {
+      setBusy(true)
+      try { setSummary(await compare()) }
+      catch { setSummary(['تعذّر جلب المقارنة. أعد المحاولة بعد التحقق من الاتصال.']) }
+      finally { setBusy(false) }
+    }}>{busy ? 'جارٍ التحقق…' : 'قارن مع الخادم'}</button>
+    {summary && <div role="status">
+      <p>ملخص آخر مقارنة. لا تُدمج التعديلات تلقائيًا.</p>
+      {summary.length ? <ul>{summary.map((line, i) => <li key={i}>{line}</li>)}</ul> : <p>لا توجد فروق ظاهرة في الملفات.</p>}
+    </div>}
+  </div>
+}
+
 export function AppShell({
   title,
   children,
@@ -145,6 +163,7 @@ export function AppShell({
               role={sync === 'saving' ? 'status' : 'alert'}>
               {sync === 'saving' ? 'جارٍ حفظ التغييرات…' : syncError}
               {sync === 'error' && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void flush().catch(() => {})}>أعد الحفظ</button>}
+              {sync === 'conflict' && <CompareChanges />}
               {sync === 'conflict' && <button type="button" className="btn btn-ghost btn-sm"
                 onClick={() => { if (window.confirm('سيُستبدل التعديل غير المحفوظ بنسخة الخادم. هل تريد المتابعة؟')) void reload() }}>
                 استعد نسخة الخادم

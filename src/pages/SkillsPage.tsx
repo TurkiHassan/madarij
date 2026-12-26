@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
@@ -7,6 +7,14 @@ import { CRITERIA, DOMAIN_LABEL, DOMAIN_SHORT, GRADE_LABEL, KITS, type Criterion
 import { SegmentedControl } from '@atlas/ui'
 
 const slug = (code: string) => code.replace('/', '-')
+
+const worksheet = (c: Criterion) => c.code === '5/1' || Boolean(c.source)
+const resources = { deck: 'عرض', activities: 'نشاط', worksheet: 'ورقة عمل', assess: 'تقويم' }
+const filterKey = 'madarij-library-v1'
+function previousFilters() {
+  try { return new URLSearchParams(sessionStorage.getItem(filterKey) ?? '') }
+  catch { return new URLSearchParams() }
+}
 
 function KitCard({ code }: { code: string }) {
   const kit = KITS[code]
@@ -34,9 +42,8 @@ function KitCard({ code }: { code: string }) {
           ابدأ من العرض
           <Icon name="arrow" size={14} />
         </button>
-        <button className="btn btn-ghost btn-sm" type="button" onClick={() => go(`/app/skill/${slug(c.code)}/assess`)}>
-          التقويم الختامي
-        </button>
+        {Object.entries(resources).filter(([key]) => key !== 'deck' && (key !== 'worksheet' || worksheet(c))).map(([key, label]) =>
+          <a key={key} className="btn btn-ghost btn-sm" href={`#/app/skill/${slug(c.code)}/${key}`}>{label}</a>)}
       </div>
     </article>
   )
@@ -44,17 +51,17 @@ function KitCard({ code }: { code: string }) {
 
 export function SkillsPage() {
   const { state } = useStore()
-  const [grade, setGrade] = useState(0)
-  const [domain, setDomain] = useState<'all' | SkillDomain>('all')
-
-  const rows = useMemo(
-    () =>
-      CRITERIA.filter((c) => (grade === 0 || c.grade === grade) && (domain === 'all' || c.domain === domain)),
-    [grade, domain],
-  )
-
-  const kitCount = Object.keys(KITS).length
-  const readingCount = CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').length
+  const [filters] = useState(previousFilters)
+  const [grade, setGrade] = useState(Number(filters.get('grade')) || 0)
+  const [domain, setDomain] = useState<'all' | SkillDomain>((filters.get('domain') || 'all') as 'all' | SkillDomain)
+  const [resource, setResource] = useState(filters.get('resource') || '')
+  useEffect(() => {
+    try { sessionStorage.setItem(filterKey, new URLSearchParams({ grade: String(grade), domain, resource }).toString()) }
+    catch { /* Filters still work in memory. */ }
+  }, [grade, domain, resource])
+  const rows = CRITERIA.filter(c => (!grade || c.grade === grade) && (domain === 'all' || c.domain === domain)
+    && (!resource || (KITS[c.code] && (resource !== 'worksheet' || worksheet(c)))))
+  const kits = rows.filter(c => KITS[c.code])
 
   const resultsBySkill = useMemo(() => {
     const map = new Map<string, number>()
@@ -79,19 +86,6 @@ export function SkillsPage() {
           </button>
         </div>
       </div>
-
-      <div className="kit-grid">
-        {Object.keys(KITS)
-          .slice(0, 6)
-          .map((code) => (
-            <KitCard key={code} code={code} />
-          ))}
-      </div>
-      {Object.keys(KITS).length > 6 && (
-        <p className="kit-more-line">
-          و{Object.keys(KITS).length - 6} عدّة جاهزة أخرى — كلها في الجدول أدناه.
-        </p>
-      )}
 
       <div className="criteria-filters">
         <div className="seg-wrap">
@@ -119,6 +113,17 @@ export function SkillsPage() {
             aria-label="فلترة المجال"
           />
         </div>
+        <div className="field"><label htmlFor="resource-kind">المورد المطلوب</label>
+          <select id="resource-kind" value={resource} onChange={e => setResource(e.target.value)}>
+            <option value="">جميع المعايير</option>
+            {Object.entries(resources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setGrade(0); setDomain('all'); setResource('') }}>مسح التصفية</button>
+      </div>
+      <p role="status">{rows.length ? `المواد الجاهزة ضمن الاختيار · ${kits.length}` : 'لا توجد نتائج. غيّر الصف أو المجال أو المورد.'}</p>
+      <div className="kit-grid">
+        {kits.map(c => <KitCard key={c.code} code={c.code} />)}
       </div>
 
       <section className="panel">
@@ -144,7 +149,7 @@ export function SkillsPage() {
                 return (
                   <tr
                     key={c.code}
-                    onClick={() => hasKit && go(`/app/skill/${slug(c.code)}/deck`)}
+                    onClick={() => hasKit && go(`/app/skill/${slug(c.code)}/${resource || 'deck'}`)}
                     style={{ cursor: hasKit ? 'pointer' : 'default' }}
                   >
                     <td>

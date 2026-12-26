@@ -211,3 +211,22 @@
   body:has(.reading-portfolio) .reading-portfolio article { break-inside: avoid; }
   body:has(.reading-portfolio) .reading-report { border: none; }
 }
+
+.reading-student-top { flex-wrap: wrap; }
+.reading-student.clear-view {
+  --read-ink: #000;
+  --read-blue: #071e69;
+  --read-line: #232323;
+  --read-page: #fff;
+  --read-paper: #fff;
+  --read-soft: #ffefad;
+  overflow-wrap: anywhere;
+}
+.clear-view .reading-sheet :is(.reading-option, legend, .reading-note, p:not(.reading-text), .reading-button) {
+  font-size: 1.4rem;
+  line-height: 1.75;
+}
+.clear-view .reading-option { border-width: 2px; }
+.clear-view .reading-option input { width: 25px; height: 25px; flex-shrink: 0; }
+.clear-view .reading-option:focus-within { outline: 4px solid #071e69; outline-offset: 2px; }
+.clear-view .reading-sheet :is(.reading-question, .reading-model, .reading-options) { min-width: 0; grid-template-columns: minmax(0, 1fr); }

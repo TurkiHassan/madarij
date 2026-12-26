@@ -143,6 +143,8 @@ export function ReadingReport({ code, sessions, onSaved }: { code: string; sessi
                 return (
                   <article key={lesson.id}>
                     <h4>{unit.title} · {setup.work === 'pair' ? 'ثنائي' : setup.work === 'transfer' ? 'قراءة مستقلة' : 'فردي'}</h4>
+                    <p>{unit.goal}</p>
+                    {setup.clearView && <p>تكييف الجلسة · تباين عالٍ وخط مكبّر عند البدء</p>}
                     <p>{transfer ? `بند النقل: ${transfer.correct ? 'صحيح' : transfer.correctWithoutEvidence ? 'استنتاج صحيح بلا دليل' : 'يحتاج متابعة'} · ${transfer.readingMode === 'audio' ? 'استماع' : 'قراءة مستقلة'}` : 'بند النقل قيد الإنجاز.'}</p>
                     {transfer?.selected && <p>اختيار التلميذ: {transfer.selected}{transfer.evidence ? ` · الدليل: ${transfer.evidence}` : ''}</p>}
                     <p>البنود التي استُخدم فيها تلميح أثناء التدريب: {Object.keys(lesson.hintsUsed ?? {}).length}</p>
