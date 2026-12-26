@@ -483,6 +483,7 @@ export function PublicSkillLesson({ codeSlug }: { codeSlug: string }) {
     return (
       <main className="public-lesson" dir="rtl">
         <h1>{criterion.text}</h1>
+        <p>هذا تدريب ذاتي. تظهر النتيجة هنا فقط، ولا تُرسل إلى المعلّم.</p>
         <Deck slides={kit.slides} />
         {practice && (publicScore === undefined ? (
           <PracticePlayer activity={practice} studentName="تدريب ذاتي" studentColor="#2947c8"
@@ -653,7 +654,10 @@ export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId }: {
             </button>
           ))}
         </nav>
-      <div className="skill-material-actions no-print">
+      <p className="skill-source no-print" id="lesson-sharing-note">
+        رابط الدرس للتدريب الذاتي. تظهر النتيجة للطالب فقط، ولا تُحفظ في ملفه.
+      </p>
+      <div className="skill-material-actions no-print" role="group" aria-label="مشاركة الدرس" aria-describedby="lesson-sharing-note">
         <a className="btn btn-ghost" href={lessonUrl} target="_blank" rel="noreferrer">افتح درسًا عن بُعد</a>
         <button className="btn btn-ghost" type="button" onClick={async () => {
           try {
