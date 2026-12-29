@@ -37,7 +37,7 @@ export function LineChart({
   }
 
   const values = points.map((p) => p.value)
-  const maxVal = Math.max(...values, target ?? 0)
+  const maxVal = Math.max(1, ...values, target ?? 0)
   const minVal = 0
   const yMax = Math.ceil((maxVal * 1.08) / 5) * 5
 

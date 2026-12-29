@@ -1,36 +1,56 @@
 import React, { useState } from 'react'
+import { useAuth } from '../account/auth'
+import { StudentRecord } from './StudentRecord'
+import { todayISO } from '../lib/date'
 import { AppShell } from '../components/AppShell'
 import { LineChart, Progress } from '../components/Charts'
+import { LevelSelect } from '../components/LevelSelect'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
-import { ACTIVITY_BY_ID, latestProbe } from '../data/seed'
+import { ACTIVITY_BY_ID, goalProbes, latestProbe, practiceResults } from '../data/seed'
 import { daysSince, fmtDate, fmtDateShort, initials, mastery, probeDelta, targetLabel } from '../lib/format'
 import { DOMAIN_LABEL, DOMAIN_SHORT, type Goal, type Student } from '../types'
-import { CRITERIA, criterionByCode, GRADE_LABEL } from '../data/skills'
+import { CRITERIA, criterionByCode, GRADE_LABEL, levelLabel } from '../data/skills'
 import { Progress as MantineProgress } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
 
 const skillSlug = (code: string) => code.replace('/', '-')
+
+function GoalMaterials({ studentId, goal }: { studentId: string; goal: Goal }) {
+  return (
+    <div className="goal-meta">
+      {goal.level && <span>مستوى المهارة أو النص: {levelLabel(goal.level)}</span>}
+      {goal.skillCode && (
+        <a href={`#/app/skill/${skillSlug(goal.skillCode)}/deck/${studentId}/${goal.id}`}>عدّة المعيار</a>
+      )}
+      <a href={goal.skillCode ? `#/app/skill/${skillSlug(goal.skillCode)}/activities/${studentId}/${goal.id}`
+        : `#/app/activities/${studentId}/${goal.id}`}>أنشطة الهدف</a>
+      {goal.domain === 'fluency' && <a href={`#/app/probe/${studentId}/${goal.id}`}>نصوص المسبار</a>}
+    </div>
+  )
+}
 
 const TABS = [
   { id: 'overview', label: 'نظرة عامة' },
   { id: 'plan', label: 'الخطة الفردية' },
   { id: 'progress', label: 'التقدم' },
   { id: 'activities', label: 'الأنشطة' },
+  { id: 'record', label: 'سجل الأعمال' },
   { id: 'report', label: 'التقرير' },
 ] as const
 
 export type Tab = (typeof TABS)[number]['id']
 
-function nextStep(s: Student) {
-  const p = latestProbe(s)
+function nextStep(s: Student, goal = s.goals[0]) {
+  if (!goal) return 'أضف هدفًا فرديًا للاستفادة من نتائج القياس.'
+  if (goal.domain !== 'fluency') return 'راجع نتائج الأنشطة والتقويم المرتبطة بالهدف قبل تعديل الخطة.'
+  const p = latestProbe(s, goal)
   if (!p) return 'ابدأ بمسبار قصير لتأسيس خط الأساس قبل تعديل الخطة.'
-  const goal = s.goals[0]
   if (p.value >= goal.target) return 'الهدف تحقق. راجع الخطة وحدد هدفًا جديدًا بمستوى أعلى.'
-  const delta = probeDelta(s)
+  const delta = probeDelta({ ...s, probes: goalProbes(s, goal) })
   if (delta !== null && delta < 0)
-    return 'انخفض القياس عن الأسبوع الماضي. جرّب نصًا أقصر، وأعد تدريس الكلمات الصعبة قبل المسبار القادم.'
+    return 'انخفض القياس عن القياس السابق. جرّب نصًا أقصر، وأعد تدريس الكلمات الصعبة قبل المسبار القادم.'
   if (delta === 0) return 'القياس ثابت. ثبّت الاستراتيجية أسبوعًا آخر، وغيّر النص لاختبار التعميم.'
   if (p.accuracy < 92)
     return 'الدقة أقل من المستهدف. خصص خمس دقائق للقراءة الزوجية مع تصحيح فوري قبل رفع السرعة.'
@@ -44,7 +64,9 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
   const [due, setDue] = useState(goal.due)
   const [status, setStatus] = useState(goal.status)
   const [skillCode, setSkillCode] = useState(goal.skillCode ?? '')
+  const [level, setLevel] = useState(goal.level ?? 0)
   const [saved, setSaved] = useState(false)
+  const [homePractice, setHomePractice] = useState(goal.homePractice ?? '')
 
   function pickCriterion(code: string) {
     setSkillCode(code)
@@ -65,6 +87,8 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
       due,
       status,
       skillCode: skillCode || undefined,
+      level: level || undefined,
+      homePractice: homePractice.trim() || undefined,
     })
     setSaved(true)
     notifications.show({
@@ -89,11 +113,16 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
         </span>
       </div>
       <div className="panel-body">
+        <LevelSelect id={`level-${goal.id}`} label="مستوى المهارة أو النص" value={level} emptyLabel="غير محدد"
+          onChange={(next) => {
+            setLevel(next)
+            setSaved(false)
+          }} />
         <div className="field">
           <label htmlFor={`sk-${goal.id}`}>ربط بمعيار رسمي (اختياري)</label>
           <select id={`sk-${goal.id}`} value={skillCode} onChange={(e) => pickCriterion(e.target.value)}>
             <option value="">بدون ربط</option>
-            {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').map((c) => (
+            {CRITERIA.filter((c) => c.code === skillCode || ((!level || c.grade === level) && (c.domain === 'reading' || c.domain === 'vocab' || c.domain === 'math'))).map((c) => (
               <option key={c.code} value={c.code}>
                 م {c.code} — {GRADE_LABEL[c.grade]} — {c.text.slice(0, 60)}…
               </option>
@@ -153,6 +182,12 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
             }}
           />
         </div>
+        <div className="field">
+          <label htmlFor={`home-${goal.id}`}>تدريب منزلي للأسرة</label>
+          <textarea id={`home-${goal.id}`} rows={2} maxLength={240} value={homePractice}
+            onChange={(event) => { setHomePractice(event.target.value); setSaved(false) }}
+            placeholder="تدريب خمس دقائق على قراءة خمس كلمات فيها مد بالألف." />
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" type="button" onClick={save}>
             احفظ التعديل
@@ -164,6 +199,7 @@ function GoalEditor({ studentId, goal }: { studentId: string; goal: Goal }) {
             خط الأساس {goal.baseline} ← الهدف {targetLabel(goal)}
           </span>
         </div>
+        <GoalMaterials studentId={studentId} goal={goal} />
       </div>
     </section>
   )
@@ -178,8 +214,9 @@ function AddGoal({ student }: { student: Student }) {
   const [baseline, setBaseline] = useState(40)
   const [target, setTarget] = useState(80)
   const [unit, setUnit] = useState('نسبة الإتقان')
-  const [due, setDue] = useState('2026-12-24')
+  const [due, setDue] = useState(() => todayISO(new Date(Date.now() + 21 * 86400000)))
   const [skillCode, setSkillCode] = useState('')
+  const [level, setLevel] = useState(0)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -197,10 +234,13 @@ function AddGoal({ student }: { student: Student }) {
       strategies: [],
       supports: student.supports.slice(0, 2),
       skillCode: skillCode || undefined,
+      level: level || undefined,
     })
     setOpen(false)
     setStatement('')
     setTitle('هدف جديد')
+    setLevel(0)
+    setSkillCode('')
   }
 
   return (
@@ -211,6 +251,9 @@ function AddGoal({ student }: { student: Student }) {
       </button>
       {open && (
         <form className="panel" style={{ marginTop: 12, padding: 22 }} onSubmit={submit}>
+          <p className="field-note">الصف الدراسي الفعلي: {student.grade}</p>
+          <LevelSelect id="ng-level" label="مستوى المهارة أو النص" value={level} emptyLabel="غير محدد"
+            onChange={setLevel} />
           <div className="field">
             <label htmlFor="ng-skill">ربط بمعيار رسمي (اختياري)</label>
             <select
@@ -224,13 +267,16 @@ function AddGoal({ student }: { student: Student }) {
                   setTitle(c.text.slice(0, 28))
                   setStatement(`وفق المعيار الرسمي م ${c.code}: ${c.text} — المحك ${c.mastery ?? '60%'}.`)
                   setBaseline(40)
-                  setTarget(c.mastery === '100%' ? 100 : 60)
+                  setTarget(Number.parseInt(c.mastery ?? '60', 10))
+                  if (!level) setLevel(c.grade)
+                  if (c.domain === 'math') setDomain('math')
+                  else if (c.grade === 7) setDomain('comprehension')
                   setUnit('نسبة الإتقان')
                 }
               }}
             >
               <option value="">بدون ربط</option>
-              {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').map((c) => (
+              {CRITERIA.filter((c) => c.code === skillCode || ((!level || c.grade === level) && (c.domain === 'reading' || c.domain === 'vocab' || c.domain === 'math'))).map((c) => (
                 <option key={c.code} value={c.code}>
                   م {c.code} — {GRADE_LABEL[c.grade]}
                 </option>
@@ -255,6 +301,21 @@ function AddGoal({ student }: { student: Student }) {
           </div>
           <div className="field">
             <label htmlFor="ng-statement">الصياغة القابلة للقياس</label>
+            {level > 0 && (
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => {
+                const task = {
+                  fluency: 'أن يقرأ الطالب نصًا قصيرًا',
+                  comprehension: 'أن يجيب الطالب عن أسئلة فهم نص قصير',
+                  letters: 'أن يميّز الطالب الحروف المستهدفة في مجموعة كلمات',
+                  spelling: 'أن يكتب الطالب الكلمات المستهدفة',
+                  vocab: 'أن يحدد الطالب معاني الكلمات في سياقها',
+                  math: 'أن يحل الطالب مسائل المهارة الحسابية المحددة',
+                }[domain]
+                setStatement(`${task} بمستوى ${levelLabel(level)}، محققًا ${targetLabel({ target, unit })} بحلول ${due ? fmtDate(due) : 'تاريخ المراجعة'}.`)
+              }}>
+                اقترح صياغة بحسب المستوى
+              </button>
+            )}
             <textarea
               id="ng-statement"
               value={statement}
@@ -306,6 +367,9 @@ function AddGoal({ student }: { student: Student }) {
 
 export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab }) {
   const { state } = useStore()
+  const { actor } = useAuth()
+  const teacherName = actor?.role === 'teacher' ? actor.name : ''
+  const [chosen, choose] = useState('')
   const student = state.students.find((s) => s.id === id)
 
   if (!student) {
@@ -318,11 +382,15 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
     )
   }
 
-  const p = latestProbe(student)
-  const delta = probeDelta(student)
-  const points = student.probes.map((x) => ({ date: x.date, value: x.value }))
-  const goal = student.goals[0]
-  const lastResults = [...student.results].sort((a, b) => b.date.localeCompare(a.date))
+  const focused = tab === 'progress' || tab === 'report'
+  const goal = (focused && student.goals.find(g => g.id === chosen)) || student.goals[0]
+  const readingGoal = focused && goal?.domain === 'fluency' ? goal : student.goals.find(item => item.domain === 'fluency')
+  const history = (readingGoal ? goalProbes(student, readingGoal) : [...student.probes])
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const p = history.at(-1)
+  const delta = probeDelta({ ...student, probes: history })
+  const points = history.map(({ date, value }) => ({ date, value }))
+  const lastResults = (focused && goal ? practiceResults(student, goal) : [...student.results]).sort((a, b) => b.date.localeCompare(a.date))
 
   return (
     <AppShell title="ملف الطالب" active={`/app/student/${student.id}`}>
@@ -338,11 +406,12 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               <span>·</span>
               <span>{student.classroom}</span>
               <span>·</span>
-              <span>المعلمة: أ. لمياء العسيري</span>
+              <span>المعلّم: {teacherName}</span>
             </div>
           </div>
         </div>
         <div className="page-actions">
+          {student.code && <a className="btn btn-ghost" href={`#/app/reading/${student.code}`}>جلسة قراءة</a>}
           <button className="btn btn-primary" type="button" onClick={() => go(`/app/probe/${student.id}`)}>
             <Icon name="probe" size={17} />
             سجّل مسبارًا
@@ -375,10 +444,10 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           <div>
             <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>آخر قياس</div>
             <div style={{ fontSize: '1.5em', fontWeight: 600 }}>{p?.value ?? '—'}</div>
-            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal.unit}</div>
+            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{readingGoal?.unit ?? 'كلمة/دقيقة'}</div>
           </div>
           <div>
-            <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>تغير الأسبوع</div>
+            <div style={{ fontSize: '0.72em', color: 'var(--muted)' }}>التغير عن آخر قياس</div>
             <div
               style={{
                 fontSize: '1.5em',
@@ -398,7 +467,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                 return m === null ? '—' : `${Math.round(m * 100)}%`
               })()}
             </div>
-            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>حتى آخر مسبار</div>
+            <div style={{ fontSize: '0.7em', color: 'var(--muted)' }}>{goal?.domain === 'fluency' ? 'حتى آخر مسبار' : goal ? 'بحسب الأنشطة' : 'لم يُحدّد هدف بعد'}</div>
           </div>
         </div>
       </div>
@@ -407,6 +476,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         {TABS.map((t) => (
           <button
             key={t.id}
+            aria-current={tab === t.id ? 'page' : undefined}
             className={`tab ${tab === t.id ? 'active' : ''}`}
             type="button"
             onClick={() => go(`/app/student/${student.id}/${t.id}`)}
@@ -415,6 +485,12 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           </button>
         ))}
       </nav>
+      {focused && goal && <div className="field no-print" style={{ marginBlock: 16 }}>
+        <label htmlFor="focus-goal">الهدف المعروض في التقدم والتقرير</label>
+        <select id="focus-goal" value={goal.id} onChange={event => choose(event.target.value)}>
+          {student.goals.map((item, i) => <option key={item.id} value={item.id}>{i + 1}. {item.title} · {targetLabel(item)}</option>)}
+        </select>
+      </div>}
 
       {tab === 'overview' && (
         <div className="dash-grid">
@@ -448,6 +524,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                       </div>
                     </div>
                     <p className="goal-statement">{g.statement}</p>
+                    <GoalMaterials studentId={student.id} goal={g} />
                     <div className="goal-meta">
                       <span>خط الأساس {g.baseline}</span>
                       <span>الهدف {targetLabel(g)}</span>
@@ -466,7 +543,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
             </div>
             <div style={{ marginTop: 16 }}>
               <button className="btn btn-ghost" type="button" onClick={() => go(`/app/student/${student.id}/plan`)}>
-                عدّل الخطة الفردية
+                {goal ? 'عدّل الخطة الفردية' : 'أضف أول هدف للطالب'}
               </button>
             </div>
           </div>
@@ -475,13 +552,13 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
             <section className="panel">
               <div className="panel-head">
                 <h2 className="panel-title">خط الطلاقة القرائية</h2>
-                <span className="chip chip-sea">8 أسابيع</span>
+                <span className="chip chip-sea">{points.length} قياسات</span>
               </div>
               <div className="panel-body">
-                <LineChart points={points} target={goal.target} unit={goal.unit} height={200} compact />
+                <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} height={200} compact />
                 <div className="chart-legend">
                   <span className="legend-item"><i className="legend-dot" /> القياس الأسبوعي</span>
-                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal.target}</span>
+                  <span className="legend-item"><i className="legend-dot coral" /> الهدف {readingGoal?.target ?? '—'}</span>
                 </div>
                 <button
                   className="btn btn-ghost btn-sm"
@@ -536,22 +613,36 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         </div>
       )}
 
-      {tab === 'progress' && (
+      {tab === 'progress' && goal && goal.domain !== 'fluency' && (
+        <section className="panel">
+          <div className="panel-head"><h2 className="panel-title">{goal.title}</h2></div>
+          <div className="panel-body">
+            <p>{goal.statement}</p>
+            <p>خط الأساس {goal.baseline} · الهدف {targetLabel(goal)}</p>
+            <GoalMaterials studentId={student.id} goal={goal} />
+            <h3>نتائج الأنشطة المرتبطة بالهدف</h3>
+            {lastResults.length ? lastResults.map(r => <p key={r.id}>
+              {fmtDate(r.date)} · {r.kind ?? ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'} · {r.score} من {r.total}
+            </p>) : <p>لم تُسجّل نتيجة لهذا الهدف بعد.</p>}
+          </div>
+        </section>
+      )}
+      {tab === 'progress' && (!goal || goal.domain === 'fluency') && (
         <div className="dash-col">
           <section className="panel">
             <div className="panel-head">
-              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {goal.title}</h2>
-              <button className="btn btn-primary btn-sm" type="button" onClick={() => go(`/app/probe/${student.id}`)}>
+              <h2 className="panel-title">تقدم {student.name.split(' ')[0]} — {readingGoal?.title ?? 'الطلاقة القرائية'}</h2>
+              <button className="btn btn-primary btn-sm" type="button" onClick={() => go(`/app/probe/${student.id}/${goal?.id ?? ""}`)}>
                 سجّل مسبارًا
               </button>
             </div>
             <div className="panel-body">
-              <LineChart points={points} target={goal.target} unit={goal.unit} />
+              <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} />
               <div className="chart-legend">
                 <span className="legend-item"><i className="legend-dot" /> كلمة صحيحة/دقيقة</span>
-                <span className="legend-item"><i className="legend-dot coral" /> الهدف {goal.target}</span>
+                <span className="legend-item"><i className="legend-dot coral" /> الهدف {readingGoal?.target ?? '—'}</span>
                 <span className="legend-item">
-                  <i className="legend-dot sage" /> خط الأساس {goal.baseline}
+                  <i className="legend-dot sage" /> خط الأساس {readingGoal?.baseline ?? '—'}
                 </span>
               </div>
             </div>
@@ -560,7 +651,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
           <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">سجل القياسات</h2>
-              <span className="chip chip-sand">{student.probes.length} مسبارًا</span>
+              <span className="chip chip-sand">{history.length} مسبارًا</span>
             </div>
             <div className="panel-body" style={{ padding: 0 }}>
               <table className="table">
@@ -575,7 +666,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                   </tr>
                 </thead>
                 <tbody>
-                  {[...student.probes].reverse().map((probe) => (
+                  {[...history].reverse().map((probe) => (
                     <tr key={probe.id}>
                       <td>{fmtDate(probe.date)}</td>
                       <td style={{ color: 'var(--muted)' }}>{probe.passage}</td>
@@ -583,7 +674,7 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                       <td>{probe.accuracy}%</td>
                       <td className="hide-sm">{probe.errors}</td>
                       <td className="hide-sm" style={{ color: 'var(--muted)', fontSize: '0.92em' }}>
-                        {probe.note ?? '—'}
+                        {[probe.note, probe.errorTypes?.join('، '), probe.assistance].filter(Boolean).join(' · ') || '—'}
                       </td>
                     </tr>
                   ))}
@@ -617,7 +708,8 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                   <tbody>
                     {lastResults.map((r) => (
                       <tr key={r.id}>
-                        <td>{ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}</td>
+                        <td>{r.kind && `${r.kind} · `}{(r.skillCode ? criterionByCode(r.skillCode)?.text : undefined)
+                          ?? ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}</td>
                         <td>{fmtDate(r.date)}</td>
                         <td>
                           <span className="chip chip-olive">
@@ -655,6 +747,8 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
         </div>
       )}
 
+      {tab === 'record' && <StudentRecord key={student.id} student={student} teacher={teacherName} />}
+
       {tab === 'report' && (
         <div>
           <div className="report-toolbar no-print">
@@ -680,8 +774,9 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
               </div>
               <div style={{ textAlign: 'left' }}>
                 <small>تاريخ التقرير</small>
-                <b style={{ display: 'block', fontSize: 13, marginTop: 3 }}>21 نوفمبر 2026</b>
-                <small style={{ marginTop: 6, display: 'block' }}>المعلمة: أ. لمياء العسيري</small>
+                <b style={{ display: 'block', fontSize: 13, marginTop: 3 }}>{fmtDate(todayISO())}</b>
+                <small style={{ marginTop: 6, display: 'block' }}>المعلّم: {teacherName}</small>
+                {actor?.role === 'teacher' && actor.school && <small style={{ display: 'block' }}>{actor.school}</small>}
               </div>
             </div>
 
@@ -702,33 +797,44 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
 
             <section className="report-section">
               <h3>الهدف الحالي</h3>
+              {goal ? <>
               <div className="report-goal">
                 <b>
                   {goal.skillCode && <span className="chip chip-sea">م {goal.skillCode}</span>}{' '}
-                  {goal.title !== DOMAIN_LABEL[goal.domain] ? `${DOMAIN_LABEL[goal.domain]} — ${goal.title}` : goal.title}
+                  {goal.title !== DOMAIN_LABEL[goal.domain] ? `${DOMAIN_LABEL[goal.domain]} — ${goal?.title ?? 'الطلاقة القرائية'}` : goal.title}
                 </b>
                 {goal.statement}
+                {goal.level && <small style={{ display: 'block' }}>
+                  مستوى المهارة أو النص: {levelLabel(goal.level)}
+                </small>}
                 {goal.skillCode && (
                   <small style={{ display: 'block', marginTop: 6 }}>
-                    المعيار من الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.
+                    {criterionByCode(goal.skillCode)?.source?.label ?? 'الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.'}
                   </small>
                 )}
               </div>
               <p>
-                خط الأساس {goal.baseline}، والمعيار {targetLabel(goal)}، وتاريخ المراجعة{' '}
+                خط الأساس {goal?.baseline ?? '—'}، والمعيار {targetLabel(goal)}، وتاريخ المراجعة{' '}
                 {fmtDate(goal.due)}.
               </p>
+              </> : <p>لا يوجد هدف فردي محفوظ بعد.</p>}
             </section>
 
-            <section className="report-section">
-              <h3>ملخص القياسات</h3>
-              <LineChart points={points} target={goal.target} unit={goal.unit} height={210} />
-              <p>
-                آخر قياس {p?.value} {goal.unit} بتاريخ {p ? fmtDate(p.date) : '—'}، بدقة{' '}
+            {goal?.homePractice && (
+              <section className="report-section">
+                <h3>تدريب منزلي</h3>
+                <p><b>{goal.title}</b> · {goal.homePractice}</p>
+              </section>
+            )}
+            {(!goal || goal.domain === 'fluency') && <section className="report-section">
+              <h3>قياسات الطلاقة القرائية</h3>
+              <LineChart points={points} target={readingGoal?.target} unit={readingGoal?.unit ?? 'كلمة/دقيقة'} height={210} />
+              {p && <p>
+                آخر قياس {p.value} {readingGoal?.unit ?? 'كلمة/دقيقة'} بتاريخ {fmtDate(p.date)}، بدقة{' '}
                 {p?.accuracy ?? '—'}%. التغير عن القياس السابق{' '}
                 {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}`} كلمة/دقيقة.
-              </p>
-            </section>
+              </p>}
+            </section>}
 
             <section className="report-section">
               <h3>ما تم تنفيذه</h3>
@@ -739,21 +845,21 @@ export function StudentFile({ id, tab = 'overview' }: { id: string; tab?: Tab })
                     .slice(0, 3)
                     .map(
                       (r) =>
-                        `${ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}: ${r.score}/${r.total} — ${fmtDate(r.date)}. `,
+                        `${(r.skillCode ? criterionByCode(r.skillCode)?.text : undefined) ?? ACTIVITY_BY_ID[r.activityId]?.title ?? 'نشاط'}: ${r.score}/${r.total} — ${fmtDate(r.date)}. `,
                     )
                     .join('')}
                 </div>
               ) : (
-                <p>لم تُسجل أنشطة في هذه الفترة.</p>
+                <p>لم تُسجل أنشطة لهذا الهدف بعد.</p>
               )}
               <p>
-                التسهيلات: {student.supports.join('، ')}.
+                التسهيلات: {[...new Set([...student.supports, ...(goal?.supports ?? [])])].join('، ') || 'لم تُحدّد'}.
               </p>
             </section>
 
             <section className="report-section">
               <h3>الخطوة التالية</h3>
-              <p>{nextStep(student)}</p>
+              <p>{nextStep(student, goal)}</p>
             </section>
 
             <div className="report-sign">

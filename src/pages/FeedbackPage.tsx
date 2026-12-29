@@ -24,7 +24,7 @@ function download(name: string, content: string, type: string) {
 }
 
 export function FeedbackPage() {
-  const { state, removeFeedback, reset } = useStore()
+  const { state, removeFeedback } = useStore()
 
   function exportJson() {
     download(
@@ -46,7 +46,7 @@ export function FeedbackPage() {
       ]),
     ]
     const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+      .map((r) => r.map((c) => `"${String(/^[=+@\-\t\r]/.test(c) ? "'" + c : c).replace(/"/g, '""')}"`).join(','))
       .join('\n')
     download('madarij-feedback.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8')
   }
@@ -59,12 +59,6 @@ export function FeedbackPage() {
       )
       .join('\n\n')
     navigator.clipboard.writeText(text).catch(() => undefined)
-  }
-
-  function resetDemo() {
-    if (window.confirm('سيُعاد النموذج إلى بياناته الأصلية وتُمسح الملاحظات. هل تريد المتابعة؟')) {
-      reset()
-    }
   }
 
   return (
@@ -137,21 +131,6 @@ export function FeedbackPage() {
         </div>
       )}
 
-      <section className="panel" style={{ marginTop: 28 }}>
-        <div className="panel-head">
-          <h2 className="panel-title">إدارة النموذج</h2>
-        </div>
-        <div className="panel-body" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-          <p style={{ fontSize: '0.84em', color: 'var(--muted)', maxWidth: 560, lineHeight: 1.8 }}>
-            الملاحظات والمسابير والأنشطة محفوظة في متصفح هذا الجهاز فقط. إن أردت بدء جلسة مع معلم
-            جديد من بيانات نظيفة، أعد ضبط النموذج.
-          </p>
-          <button className="btn btn-danger" type="button" onClick={resetDemo}>
-            <Icon name="reset" size={17} />
-            أعد ضبط النموذج
-          </button>
-        </div>
-      </section>
     </AppShell>
   )
 }

@@ -1,10 +1,12 @@
+import { useAuth } from '../account/auth'
 import React, { useLayoutEffect, useState } from 'react'
 import { LineChart } from '../components/Charts'
 import { Icon } from '../components/Icon'
-import { STUDENTS, latestProbe } from '../data/seed'
+import { ACTIVITY_BY_ID, STUDENTS, latestProbe } from '../data/seed'
 import { probeDelta } from '../lib/format'
-import { CRITERIA, GRADE_LABEL, criterionByCode } from '../data/skills'
+import { CRITERIA, GRADE_LABEL, criterionByCode, levelLabel } from '../data/skills'
 import { go, scrollToId } from '../router'
+import { LevelSelect } from '../components/LevelSelect'
 
 const SKILLS = [
   { id: 'fluency', label: 'الطلاقة القرائية', targets: [25, 30, 35, 40, 45, 50, 60] },
@@ -12,8 +14,6 @@ const SKILLS = [
   { id: 'letters', label: 'التاء المربوطة والهاء', targets: [80, 85, 90] },
   { id: 'spelling', label: 'الحركات والتشكيل', targets: [85, 90, 95] },
 ]
-
-const GRADES = ['الثاني', 'الثالث', 'الرابع']
 
 function useReveal() {
   useLayoutEffect(() => {
@@ -58,23 +58,24 @@ function useReveal() {
   }, [])
 }
 
-function buildGoal(skill: string, grade: string, target: number, attempts: number, weeks: number) {
+function buildGoal(skill: string, level: string, target: number, attempts: number, weeks: number) {
   if (skill === 'fluency') {
-    return `أن يقرأ الطالب نصًا قصيرًا مناسبًا للصف ${grade} الابتدائي بمعدل ${target} كلمة صحيحة في الدقيقة، بدقة 95%، في ${attempts} محاولات متتالية خلال ${weeks} أسابيع.`
+    return `أن يقرأ الطالب نصًا قصيرًا بمستوى ${level} بمعدل ${target} كلمة صحيحة في الدقيقة، بدقة 95%، في ${attempts} محاولات متتالية خلال ${weeks} أسابيع.`
   }
   if (skill === 'comprehension') {
-    return `أن يجيب الطالب عن أسئلة الفهم المباشر والاستنتاجي في نص قصير مناسب للصف ${grade} بدقة ${target}% في ${attempts} محاولات، خلال ${weeks} أسابيع.`
+    return `أن يجيب الطالب عن أسئلة الفهم المباشر والاستنتاجي في نص قصير بمستوى ${level} بدقة ${target}% في ${attempts} محاولات، خلال ${weeks} أسابيع.`
   }
   if (skill === 'letters') {
-    return `أن يميّز الطالب بين التاء المربوطة والهاء في نهاية الكلمة في ${target}% من الكلمات، في ${attempts} محاولات متتالية، خلال ${weeks} أسابيع.`
+    return `أن يميّز الطالب بين التاء المربوطة والهاء في نهاية الكلمة، باستخدام كلمات بمستوى ${level}، في ${target}% من الكلمات، في ${attempts} محاولات متتالية، خلال ${weeks} أسابيع.`
   }
-  return `أن يقرأ الطالب الكلمات المشكولة قراءة صحيحة مع مراعاة الحركات في ${target}% من الكلمات، في ${attempts} محاولات، خلال ${weeks} أسابيع.`
+  return `أن يقرأ الطالب الكلمات المشكولة قراءة صحيحة مع مراعاة الحركات، باستخدام كلمات بمستوى ${level}، في ${target}% من الكلمات، في ${attempts} محاولات، خلال ${weeks} أسابيع.`
 }
 
 export function GoalBuilder() {
   const [criterion, setCriterion] = useState('none')
   const [skill, setSkill] = useState('fluency')
-  const [grade, setGrade] = useState('الثالث')
+  const [grade, setGrade] = useState(3)
+  const [level, setLevel] = useState(0)
   const [target, setTarget] = useState(40)
   const [attempts, setAttempts] = useState(3)
   const [weeks, setWeeks] = useState(6)
@@ -82,12 +83,14 @@ export function GoalBuilder() {
 
   const active = SKILLS.find((s) => s.id === skill)!
   const pickedCriterion = criterion !== 'none' ? criterionByCode(criterion) : undefined
+  const materialLevel = level || grade
   const text = pickedCriterion
-    ? `وفق المعيار الرسمي م ${pickedCriterion.code} من الاختبارات التشخيصية: أن يتقن الطالب ${pickedCriterion.text} بمحك ${pickedCriterion.mastery ?? '60%'} خلال ${weeks} أسابيع.`
-    : buildGoal(skill, grade, target, attempts, weeks)
+    ? `وفق المعيار الرسمي م ${pickedCriterion.code} من الاختبارات التشخيصية لمستوى ${levelLabel(pickedCriterion.grade)}: أن يتقن الطالب ${pickedCriterion.text} بمحك ${pickedCriterion.mastery ?? '60%'} خلال ${weeks} أسابيع.`
+    : buildGoal(skill, levelLabel(materialLevel), target, attempts, weeks)
 
   React.useEffect(() => {
-    setTarget(SKILLS.find((s) => s.id === skill)!.targets[3] ?? 40)
+    const targets = SKILLS.find((s) => s.id === skill)!.targets
+    setTarget(targets[3] ?? targets[0])
   }, [skill])
 
   async function copy() {
@@ -108,11 +111,21 @@ export function GoalBuilder() {
   return (
     <div className="builder">
       <div className="builder-controls">
+        <LevelSelect id="gb-grade" label="الصف الدراسي الفعلي" value={grade}
+          onChange={(next) => {
+            setGrade(next)
+            if (!level) setCriterion('none')
+          }} />
+        <LevelSelect id="gb-level" label="مستوى المهارة أو النص" value={level} emptyLabel="مثل الصف الدراسي"
+          onChange={(next) => {
+            setLevel(next)
+            setCriterion('none')
+          }} />
         <div className="field">
           <label htmlFor="gb-criterion">معيار رسمي (من دليل الوزارة)</label>
           <select id="gb-criterion" value={criterion} onChange={(e) => setCriterion(e.target.value)}>
             <option value="none">أصوغ هدفًا حرًا</option>
-            {CRITERIA.filter((c) => c.domain === 'reading' || c.domain === 'vocab').slice(0, 12).map((c) => (
+            {CRITERIA.filter((c) => c.grade === materialLevel && (c.domain === 'reading' || c.domain === 'vocab')).map((c) => (
               <option key={c.code} value={c.code}>
                 م {c.code} — {c.text.slice(0, 46)}…
               </option>
@@ -127,16 +140,6 @@ export function GoalBuilder() {
             {SKILLS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="gb-grade">الصف</label>
-          <select id="gb-grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
-            {GRADES.map((g) => (
-              <option key={g} value={g}>
-                {g} الابتدائي
               </option>
             ))}
           </select>
@@ -198,7 +201,7 @@ export function GoalBuilder() {
           <span className="copy-note" aria-live="polite">
             {copied ? 'نُسخ الهدف.' : ''}
           </span>
-          <button className="link-arrow" onClick={() => go('/app/student/abdullah/plan')} type="button">
+          <button className="link-arrow" onClick={() => go('/app/students')} type="button">
             شاهده في الخطة
             <Icon name="arrow" size={16} />
           </button>
@@ -210,19 +213,20 @@ export function GoalBuilder() {
 
 function SampleActivity() {
   const [picked, setPicked] = useState<number | null>(null)
-  const correct = 0
+  const sample = ACTIVITY_BY_ID['letters-ta'].items[2]
+  const correct = sample.answer
   return (
     <div className="sample-card" data-ui="true">
       <span className="cl-tape cl-tape--sample" aria-hidden="true" />
-      <p className="sample-q">أي كلمة تنتهي بتاء مربوطة؟</p>
+      <p className="sample-q">{sample.prompt}</p>
       <p className="sample-hint">سؤال من نشاط «التاء المربوطة أم الهاء؟» داخل النموذج.</p>
       <div className="sample-options">
-        {['حَدِيقَة', 'وَجْه', 'بِنْت'].map((opt, i) => {
-          const klass = picked === null ? '' : i === correct ? 'correct' : i === picked ? 'wrong' : ''
+        {sample.options.map((opt, i) => {
+          const klass = picked !== i ? '' : i === correct ? 'correct' : 'wrong'
           return (
             <button key={opt} type="button" className={`sample-opt ${klass}`} onClick={() => setPicked(i)}>
               <span>{opt}</span>
-              {picked !== null && i === correct && <Icon name="check" size={18} />}
+              {picked === correct && i === correct && <Icon name="check" size={18} />}
               {picked !== null && i === picked && i !== correct && <Icon name="x" size={18} />}
             </button>
           )
@@ -231,7 +235,7 @@ function SampleActivity() {
       <div className="sample-feedback" aria-live="polite">
         {picked === null && 'اختر إجابة لتجربة التغذية الراجعة.'}
         {picked === correct && 'إجابة صحيحة: التاء المربوطة تُلفظ هاءً عند الوقف، لكنها تُكتب ة.'}
-        {picked !== null && picked !== correct && 'ليست الإجابة الصحيحة. جرّب مرة أخرى، أو استخدم التلميح.'}
+        {picked !== null && picked !== correct && (sample.optionHints?.[picked] ?? 'جرّب مرة أخرى.')}
       </div>
       {picked !== null && (
         <button className="sample-reset" onClick={() => setPicked(null)} type="button">
@@ -288,8 +292,8 @@ const FAQS = [
     a: 'لا. مدارج يعمل بجانب الأنظمة المدرسية: يبني الخطة، ويجمع أدلة التقدم، ويصدر تقريرًا يمكن نقل ما تحتاجه منه. لا يدّعي أنه بديل رسمي لأي نظام.',
   },
   {
-    q: 'أين تُحفظ بيانات الطلاب في هذا النموذج؟',
-    a: 'في هذا النموذج التجريبي لا يُرسل شيء إلى خادم. كل اسم أو مسبار أو ملاحظة تُدخله يبقى في متصفح جهازك، ويمكنك مسحه من صفحة «الملاحظات» في أي وقت.',
+    q: 'أين تُحفظ بيانات الطلاب؟',
+    a: 'تُحفظ بيانات الصف على خادم مدارج داخل حساب المعلّم. يفتح التلميذ نشاطه برمز مؤقت، وتبقى ملفات الصف متاحة للمعلّم من حسابه.',
   },
   {
     q: 'هل يعمل على الآيباد والجوال؟',
@@ -310,6 +314,12 @@ const FAQS = [
 ]
 
 export function Landing() {
+  const { actor, status, registrationOpen } = useAuth()
+  const signedIn = actor?.role === 'teacher'
+  const loginAction = signedIn ? 'لوحة المعلّم' : 'تسجيل الدخول'
+  const canRegister = !signedIn && (status !== 'ready' || registrationOpen)
+  const startRoute = canRegister ? '/register' : signedIn ? '/app' : '/login'
+  const startLabel = canRegister ? 'أنشئ حساب معلّم' : loginAction
   useReveal()
   const board = STUDENTS[0]
   const latest = latestProbe(board)!
@@ -342,8 +352,8 @@ export function Landing() {
           <button type="button" onClick={() => jump('arabic')}>خصوصية العربية</button>
           <button type="button" onClick={() => jump('faq')}>الأسئلة</button>
         </nav>
-        <button className="cl-navcta" type="button" onClick={() => go('/app')}>
-          افتح ملفًا
+        <button className="cl-navcta" type="button" onClick={() => go(signedIn ? '/app' : '/login')}>
+          {loginAction}
           <Icon name="arrow" size={15} />
         </button>
       </header>
@@ -361,8 +371,8 @@ export function Landing() {
               يعمل. كل ذلك في ملف واحد، بلا أوراق ضائعة.
             </p>
             <div className="cl-actions">
-              <button className="cl-cta" type="button" onClick={() => go('/app/student/abdullah')}>
-                افتح ملف عبدالله
+              <button className="cl-cta" type="button" onClick={() => go(startRoute)}>
+                {startLabel}
                 <Icon name="arrow" size={16} />
               </button>
               <button className="cl-ghost" type="button" onClick={() => jump('cycle')}>
@@ -371,7 +381,7 @@ export function Landing() {
             </div>
             <p className="cl-footnote">
               <span className="cl-footnote-tape" aria-hidden="true" />
-              عبدالله يحتاج خمس دقائق هادئة قبل أن يبدأ. هذه أول جملة في خطته.
+              خطة عبدالله المعروضة مثال توضيحي ببيانات افتراضية.
             </p>
           </div>
 
@@ -432,7 +442,7 @@ export function Landing() {
                 <span>ملاحظة المعلم · الأربعاء</span>
               </div>
 
-              <button className="cl-board-link" type="button" onClick={() => go('/app/student/abdullah')}>
+              <button className="cl-board-link" type="button" onClick={() => go('/app/students')}>
                 افتح الخطة كاملة
                 <Icon name="arrow" size={15} />
               </button>
@@ -729,14 +739,13 @@ export function Landing() {
           <div className="cl-wrap cl-cta-inner">
             <div className="cl-cta-paper">
               <span className="cl-tape cl-tape--cta" aria-hidden="true" />
-              <h2>خذ النموذج إلى اجتماع المعلمين.</h2>
+              <h2>ابدأ بإعداد صفك في مدارج.</h2>
               <p>
-                افتحه على الآيباد، جرّب مسبارًا مع طالب، ثم سجّل ملاحظتك من زر «ملاحظة» في كل
-                شاشة. الملاحظات تُجمع في مكان واحد وتُصدَّر بضغطة.
+                أنشئ حسابك باسم مدرستك، وأضف أول طالب، ثم اختر له درسًا أو نشاطًا يناسب هدفه.
               </p>
               <div className="cl-cta-actions">
-                <button className="cl-cta" type="button" onClick={() => go('/app')}>
-                  افتح لوحة اليوم
+                <button className="cl-cta" type="button" onClick={() => go(startRoute)}>
+                  {startLabel}
                   <Icon name="arrow" size={16} />
                 </button>
                 <button className="cl-ghost cl-ghost--dark" type="button" onClick={() => go('/app/guide')}>
@@ -764,8 +773,8 @@ export function Landing() {
           </div>
           <div className="cl-footer-side">
             <div className="cl-footer-links">
-              <button type="button" onClick={() => go('/app')}>النموذج التجريبي</button>
-              <button type="button" onClick={() => go('/app/guide')}>دليل العرض</button>
+              <button type="button" onClick={() => go('/app')}>لوحة المعلّم</button>
+              <button type="button" onClick={() => go('/app/guide')}>دليل الاستخدام</button>
               <button type="button" onClick={() => go('/app/feedback')}>ملاحظات المعلمين</button>
             </div>
             <div className="cl-footer-stack" aria-hidden="true">
@@ -776,9 +785,22 @@ export function Landing() {
           </div>
         </div>
         <p className="cl-footer-note">
-          نموذج تجريبي ٢٠٢٦ — البيانات المعروضة وهمية، والملاحظات تُحفظ على جهازك. صُمم لمعلمي
-          صعوبات التعلم في المرحلة الابتدائية.
+          أُعدّ مدارج لمعلّمي صعوبات التعلّم في المرحلة الابتدائية. الأمثلة في هذه الصفحة تستخدم بيانات افتراضية.
         </p>
+        <div className="cl-footer-credits">
+          <div className="cl-footer-credit">
+            <span>حقوق الفكرة</span>
+            <strong>الأستاذة / شيماء الجعيد</strong>
+          </div>
+          <div className="cl-footer-credit">
+            <span>التصميم</span>
+            <a className="cl-portfolio-link" href="https://turki-portfolio-ivory.vercel.app/"
+              target="_blank" rel="noopener noreferrer" aria-label="NeverMind، صفحة تركي الشخصية، تفتح في تبويب جديد">
+              <strong dir="ltr">NeverMind</strong>
+              <span className="cl-portfolio-icon"><Icon name="external-link" size={17} /></span>
+            </a>
+          </div>
+        </div>
       </footer>
     </div>
   )

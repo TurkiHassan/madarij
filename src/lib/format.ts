@@ -1,5 +1,6 @@
+import { todayISO } from './date'
 import type { Goal, Student } from '../types'
-import { goalMastery, latestProbe, previousProbe, TODAY } from '../data/seed'
+import { goalMastery, latestProbe, previousProbe } from '../data/seed'
 
 const AR_DATE = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
   day: 'numeric',
@@ -29,7 +30,7 @@ export function fmtDateTime(iso: string) {
 
 export function daysSince(iso: string) {
   const a = new Date(`${iso}T12:00:00`).getTime()
-  const b = new Date(`${TODAY}T12:00:00`).getTime()
+  const b = new Date(`${todayISO()}T12:00:00`).getTime()
   return Math.round((b - a) / 86400000)
 }
 
@@ -40,11 +41,11 @@ export function probeDelta(student: Student): number | null {
   return latest.value - prev.value
 }
 
-export function mastery(student: Student, goal: Goal): number | null {
-  return goalMastery(student, goal)
+export function mastery(student: Student, goal: Goal | undefined): number | null {
+  return goal ? goalMastery(student, goal) : null
 }
 
-export function targetLabel(goal: Goal): string {
+export function targetLabel(goal: Pick<Goal, 'unit' | 'target'>): string {
   if (goal.unit.includes('نسبة') || goal.unit.includes('%')) return `${goal.target}%`
   return `${goal.target} ${goal.unit}`
 }

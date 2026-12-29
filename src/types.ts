@@ -1,4 +1,4 @@
-export type Domain = 'fluency' | 'comprehension' | 'letters' | 'spelling' | 'vocab'
+export type Domain = 'fluency' | 'comprehension' | 'letters' | 'spelling' | 'vocab' | 'math'
 
 export type GoalStatus = 'active' | 'achieved' | 'review'
 
@@ -16,6 +16,8 @@ export interface Goal {
   supports: string[]
   /** رمز المعيار الرسمي مثل '5/1' إن رُبط الهدف بمعيار من مكتبة المعايير */
   skillCode?: string
+  level?: number
+  homePractice?: string
 }
 
 export interface Probe {
@@ -25,7 +27,11 @@ export interface Probe {
   errors: number
   accuracy: number
   passage: string
+  goalId?: string
+  level?: number
   note?: string
+  errorTypes?: string[]
+  assistance?: string
 }
 
 export interface ActivityResult {
@@ -36,11 +42,15 @@ export interface ActivityResult {
   total: number
   duration: number
   kind?: 'نشاط' | 'تقويم ختامي'
+  goalId?: string
+  level?: number
   skillCode?: string
 }
 
 export interface Student {
   id: string
+  code?: string
+  archivedAt?: string
   name: string
   grade: string
   classroom: string
@@ -74,6 +84,7 @@ export interface Passage {
   title: string
   text: string
   words: number
+  level?: number
 }
 
 export interface ActivityItem {
@@ -82,6 +93,7 @@ export interface ActivityItem {
   options: string[]
   answer: number
   hint?: string
+  optionHints?: Record<number, string>
 }
 
 export interface ActivityDef {
@@ -99,6 +111,7 @@ export const DOMAIN_LABEL: Record<Domain, string> = {
   comprehension: 'الفهم القرائي',
   letters: 'الحروف والتاء المربوطة',
   spelling: 'التهجئة والحركات',
+  math: 'الرياضيات',
   vocab: 'المفردات',
 }
 
@@ -108,4 +121,5 @@ export const DOMAIN_SHORT: Record<Domain, string> = {
   letters: 'حروف',
   spelling: 'تهجئة',
   vocab: 'مفردات',
+  math: 'رياضيات',
 }

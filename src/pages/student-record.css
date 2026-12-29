@@ -1,0 +1,42 @@
+.student-record .record-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.student-record .field,
+.student-record input,
+.student-record select {
+  min-width: 0;
+  width: 100%;
+}
+
+.student-record .panel-head { flex-wrap: wrap; gap: 12px; }
+.student-record ol { margin: 0; padding: 0; list-style: none; }
+.student-record li {
+  display: grid;
+  grid-template-columns: 9em 1fr auto;
+  gap: 14px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.student-record time { display: block; }
+.student-record strong { color: var(--ink); }
+.student-record .record-print { display: none; }
+
+@media screen and (max-width: 760px) {
+  .student-record .record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-record .field:first-child { grid-column: 1 / -1; }
+  .student-record li { grid-template-columns: 1fr; gap: 6px; }
+  .student-record time { display: inline; margin-inline-end: 12px; }
+}
+
+@media print {
+  .student-record.panel { overflow: visible; border: none; box-shadow: none; }
+  .student-record .record-print { display: block; }
+  .student-record li { break-inside: avoid; }
+}

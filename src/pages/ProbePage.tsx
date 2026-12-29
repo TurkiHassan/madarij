@@ -1,28 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { todayISO } from '../lib/date'
+import { levelLabel } from '../data/skills'
+import { LevelSelect } from '../components/LevelSelect'
 import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { LineChart } from '../components/Charts'
 import { useStore } from '../store'
 import { go } from '../router'
-import { PASSAGES, TODAY, latestProbe } from '../data/seed'
+import { PASSAGES, goalProbes, latestProbe } from '../data/seed'
 import { fmtDateShort, initials, targetLabel } from '../lib/format'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
 
 type Phase = 'setup' | 'running' | 'result'
 
-export function ProbePage({ studentId }: { studentId?: string }) {
+export function ProbePage({ studentId, goalId }: { studentId?: string; goalId?: string }) {
   const { state, saveProbe } = useStore()
   const students = state.students
 
   const [selected, setSelected] = useState(studentId ?? students[0]?.id ?? '')
   const student = students.find((s) => s.id === selected) ?? students[0]
-  const [passageId, setPassageId] = useState(PASSAGES[0].id)
+  const [passageId, setPassageId] = useState('')
+  const [levelOverride, setLevelOverride] = useState<number>()
   const [phase, setPhase] = useState<Phase>('setup')
   const [seconds, setSeconds] = useState(60)
   const [correct, setCorrect] = useState(0)
   const [errors, setErrors] = useState(0)
   const [note, setNote] = useState('')
+  const [errorTypes, setErrorTypes] = useState<string[]>([])
+  const [assistance, setAssistance] = useState('')
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
@@ -36,9 +42,13 @@ export function ProbePage({ studentId }: { studentId?: string }) {
     setSaved(false)
   }, [studentId])
 
-  const passage = PASSAGES.find((p) => p.id === passageId) ?? PASSAGES[0]
-  const last = student ? latestProbe(student) : undefined
-  const goal = student?.goals[0]
+  const linkedGoal = student?.goals.find((item) => item.id === goalId && item.domain === 'fluency')
+  const defaultGoal = student?.goals.find((item) => item.domain === 'fluency')
+  const level = linkedGoal ? linkedGoal.level ?? 0 : levelOverride ?? defaultGoal?.level ?? 0
+  const passages = PASSAGES.filter((item) => !level || item.level === level)
+  const passage = passages.find((item) => item.id === passageId) ?? passages[0]
+  const goal = linkedGoal ?? (defaultGoal?.level && passage?.level !== defaultGoal.level ? undefined : defaultGoal)
+  const last = student ? latestProbe(student, goal) : undefined
 
   useEffect(() => {
     if (phase !== 'running') return
@@ -54,7 +64,7 @@ export function ProbePage({ studentId }: { studentId?: string }) {
   }, [phase, seconds])
 
   const elapsed = 60 - seconds
-  const rawAccuracy = correct + errors > 0 ? Math.round((correct / (correct + errors)) * 100) : 100
+  const rawAccuracy = correct + errors > 0 ? Math.round((correct / (correct + errors)) * 100) : 0
   const value = useMemo(() => {
     if (phase !== 'result') return 0
     if (seconds === 0) return correct
@@ -62,10 +72,13 @@ export function ProbePage({ studentId }: { studentId?: string }) {
   }, [phase, correct, elapsed, seconds])
 
   function start() {
+    if (!passage || !student) return
     setCorrect(0)
     setErrors(0)
     setSeconds(60)
     setNote('')
+    setErrorTypes([])
+    setAssistance('')
     setSaved(false)
     setPhase('running')
   }
@@ -75,14 +88,18 @@ export function ProbePage({ studentId }: { studentId?: string }) {
   }
 
   function save() {
-    if (!student) return
+    if (!student || !passage) return
     saveProbe(student.id, {
-      date: TODAY,
+      date: todayISO(),
       value,
       errors,
       accuracy: rawAccuracy,
       passage: passage.title,
+      goalId: goal?.id,
+      level: passage.level,
       note: note.trim() || undefined,
+      errorTypes: errorTypes.length ? errorTypes : undefined,
+      assistance: assistance || undefined,
     })
     setSaved(true)
     notifications.show({
@@ -104,7 +121,7 @@ export function ProbePage({ studentId }: { studentId?: string }) {
   }
 
   const previewPoints = student
-    ? [...student.probes.map((p) => ({ date: p.date, value: p.value })), { date: TODAY, value }]
+    ? [...(goal ? goalProbes(student, goal) : student.probes).map((p) => ({ date: p.date, value: p.value })), { date: todayISO(), value }]
     : []
 
   return (
@@ -132,13 +149,26 @@ export function ProbePage({ studentId }: { studentId?: string }) {
                 </ol>
               </div>
 
+              {linkedGoal ? (
+                <p className="field-note">
+                  الهدف: {linkedGoal.title}{linkedGoal.level ? ` · مستوى النص: ${levelLabel(linkedGoal.level)}` : ''}
+                  {' · '}<a href={`#/app/probe/${student?.id}`}>تصفّح مستويات النصوص</a>
+                </p>
+              ) : (
+                <LevelSelect id="probe-level" label="مستوى النص" value={level} emptyLabel="جميع المستويات" onChange={setLevelOverride} />
+              )}
               <div className="probe-fields">
                 <div className="field" style={{ minWidth: 210, marginBottom: 0 }}>
                   <label htmlFor="probe-student">الطالب</label>
                   <Select
                     id="probe-student"
                     value={selected}
-                    onChange={(v) => setSelected(v ?? '')}
+                    disabled={Boolean(linkedGoal)}
+                    onChange={(v) => {
+                      setSelected(v ?? '')
+                      setLevelOverride(undefined)
+                      setPassageId('')
+                    }}
                     data={students.map((s) => ({ value: s.id, label: `${s.name} — ${s.grade}` }))}
                     allowDeselect={false}
                     checkIconPosition="right"
@@ -149,15 +179,17 @@ export function ProbePage({ studentId }: { studentId?: string }) {
                   <label htmlFor="probe-passage">النص</label>
                   <Select
                     id="probe-passage"
-                    value={passageId}
-                    onChange={(v) => setPassageId(v ?? PASSAGES[0].id)}
-                    data={PASSAGES.map((p) => ({ value: p.id, label: `${p.title} — ${p.words} كلمة` }))}
+                    value={passage?.id ?? null}
+                    onChange={(v) => setPassageId(v ?? '')}
+                    disabled={!passage}
+                    data={passages.map((p) => ({ value: p.id, label: `${p.title} — ${p.words} كلمة` }))}
                     allowDeselect={false}
                     maxDropdownHeight={220}
                   />
                 </div>
               </div>
 
+              {!passage && <p className="field-note">لا توجد نصوص للمسبار في هذا المستوى حاليًا.</p>}
               <div
                 style={{
                   display: 'flex',
@@ -167,7 +199,7 @@ export function ProbePage({ studentId }: { studentId?: string }) {
                   marginTop: 24,
                 }}
               >
-                <button className="btn btn-primary" type="button" onClick={start}>
+                <button className="btn btn-primary" type="button" disabled={!passage || !student} onClick={start}>
                   <Icon name="probe" size={17} />
                   ابدأ المسبار
                 </button>
@@ -195,7 +227,7 @@ export function ProbePage({ studentId }: { studentId?: string }) {
             </div>
           )}
 
-          {phase === 'running' && (
+          {phase === 'running' && passage && (
             <div>
               <div
                 className="panel"
@@ -249,7 +281,7 @@ export function ProbePage({ studentId }: { studentId?: string }) {
             <div className="panel">
               <div className="panel-head">
                 <h2 className="panel-title">نتيجة المسبار</h2>
-                <span className="chip chip-sea">{fmtDateShort(TODAY)}</span>
+                <span className="chip chip-sea">{fmtDateShort(todayISO())}</span>
               </div>
               <div className="panel-body">
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
@@ -285,6 +317,25 @@ export function ProbePage({ studentId }: { studentId?: string }) {
                   <LineChart points={previewPoints} target={goal?.target} unit={goal?.unit} height={210} compact />
                 </div>
 
+                {errors > 0 && <fieldset className="field">
+                  <legend>أنواع الأخطاء الملحوظة</legend>
+                  {['حذف حرف', 'إبدال حرف', 'خلط المد والحركة القصيرة', 'تردد', 'أخرى'].map((type) => (
+                    <label key={type} style={{ display: 'block' }}>
+                      <input type="checkbox" checked={errorTypes.includes(type)}
+                        onChange={(event) => setErrorTypes(event.target.checked
+                          ? [...errorTypes, type] : errorTypes.filter((item) => item !== type))} /> {type}
+                    </label>
+                  ))}
+                </fieldset>}
+                <div className="field">
+                  <label htmlFor="probe-assistance">مستوى المساعدة الملحوظ</label>
+                  <select id="probe-assistance" value={assistance} onChange={(event) => setAssistance(event.target.value)}>
+                    <option value="">لم يُسجّل</option>
+                    <option>مستقل</option>
+                    <option>بعد تلميح</option>
+                    <option>بعد نمذجة أو مساعدة مباشرة</option>
+                  </select>
+                </div>
                 <div className="field" style={{ marginTop: 20 }}>
                   <label htmlFor="probe-note">ملاحظة المسبار (اختياري)</label>
                   <input

@@ -3,7 +3,8 @@ import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
-import { TODAY } from '../data/seed'
+import { todayISO } from '../lib/date'
+import './skill-materials.css'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
 import { initials } from '../lib/format'
@@ -17,7 +18,7 @@ import {
   type Slide,
 } from '../data/skills'
 
-export type SkillTab = 'deck' | 'activities' | 'assess'
+export type SkillTab = 'deck' | 'activities' | 'assess' | 'worksheet'
 const TABS: { id: SkillTab; label: string }[] = [
   { id: 'deck', label: 'العرض التقديمي' },
   { id: 'activities', label: 'الأنشطة التفاعلية' },
@@ -255,6 +256,7 @@ function PracticePlayer({
   }
 
   const correct = picked !== null && picked === item.answer
+  const optionHint = picked === null ? undefined : item.optionHints?.[picked]
 
   return (
     <div className="activity-player" data-ui="true">
@@ -277,11 +279,11 @@ function PracticePlayer({
       <div className="activity-prompt">{item.prompt}</div>
       <div className="activity-options">
         {item.options.map((opt, idx) => {
-          const cls = picked === null ? '' : idx === item.answer ? 'correct' : idx === picked ? 'wrong' : ''
+          const cls = picked === null ? '' : idx === item.answer && !optionHint ? 'correct' : idx === picked ? 'wrong' : ''
           return (
             <button key={opt} type="button" className={`activity-option ${cls}`} onClick={() => pick(idx)} disabled={picked !== null}>
               <span>{opt}</span>
-              {picked !== null && idx === item.answer && <Icon name="check" size={18} />}
+              {picked !== null && !optionHint && idx === item.answer && <Icon name="check" size={18} />}
               {picked !== null && idx === picked && idx !== item.answer && <Icon name="x" size={18} />}
             </button>
           )
@@ -290,7 +292,7 @@ function PracticePlayer({
       {picked !== null && (
         <div className="activity-feedback">
           <span style={{ color: correct ? 'var(--ok)' : 'var(--coral-2)' }}>
-            {correct ? 'إجابة صحيحة.' : `ليست الصحيحة. الإجابة: ${item.options[item.answer]}.`}
+            {correct ? 'إجابة صحيحة.' : optionHint ?? `ليست الصحيحة. الإجابة: ${item.options[item.answer]}.`}
             {!correct && item.hint ? ` ${item.hint}` : ''}
           </span>
           <button className="btn btn-primary btn-sm" type="button" onClick={next}>
@@ -470,14 +472,49 @@ function TallyPlayer({
    صفحة المهارة
 ---------------------------------------------------------------- */
 
-export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: SkillTab }) {
+export function PublicSkillLesson({ codeSlug }: { codeSlug: string }) {
+  const code = codeSlug.replace('-', '/')
+  const criterion = criterionByCode(code)
+  const kit = KITS[code]
+  const [publicScore, setPublicScore] = useState<number>()
+
+  if (criterion && kit) {
+    const practice = kit.activities[0]
+    return (
+      <main className="public-lesson" dir="rtl">
+        <h1>{criterion.text}</h1>
+        <p>هذا تدريب ذاتي. تظهر النتيجة هنا فقط، ولا تُرسل إلى المعلّم.</p>
+        <Deck slides={kit.slides} />
+        {practice && (publicScore === undefined ? (
+          <PracticePlayer activity={practice} studentName="تدريب ذاتي" studentColor="#2947c8"
+            onFinish={setPublicScore} onExit={() => go('/')} />
+        ) : (
+          <p role="status">نتيجة التدريب: {publicScore} من {practice.items.length}{' '}
+            <button type="button" className="btn btn-ghost" onClick={() => setPublicScore(undefined)}>أعد التدريب</button>
+          </p>
+        ))}
+      </main>
+    )
+  }
+
+  return <main className="public-lesson" dir="rtl"><p>الدرس غير متاح.</p></main>
+}
+
+export function SkillPage({ codeSlug, tab = 'deck', studentId, goalId }: {
+  codeSlug: string
+  tab?: SkillTab
+  studentId?: string
+  goalId?: string
+}) {
   const { state, addResult } = useStore()
   const code = codeSlug.replace('-', '/')
   const criterion = criterionByCode(code)
   const kit = KITS[code]
 
-  const [selected, setSelected] = useState(state.students[0]?.id ?? '')
+  const [selected, setSelected] = useState(studentId ?? state.students[0]?.id ?? '')
   const student = state.students.find((s) => s.id === selected) ?? state.students[0]
+  const goal = student?.goals.find((item) => item.id === goalId && item.skillCode === code)
+  const [copied, setCopied] = useState(false)
   const [activeActivity, setActiveActivity] = useState<string | null>(null)
   const [assessRunning, setAssessRunning] = useState(false)
   const [assessDone, setAssessDone] = useState<{
@@ -509,18 +546,26 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
   }
 
   const currentTab: SkillTab = tab
+  const goalPath = goal ? `/${student?.id}/${goal.id}` : ''
+  const lessonUrl = `#/lesson/${codeSlug}`
+  const source = criterion.source
+    ? <a href={criterion.source.url} target="_blank" rel="noreferrer">{criterion.source.label}</a>
+    : 'الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.'
+  const hasWorksheet = code === '5/1' || Boolean(criterion.source)
 
   const saveResult = (score: number, total: number, kind: 'نشاط' | 'تقويم ختامي', activityId: string) => {
     if (!student) return
     const minutes = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000))
     addResult(student.id, {
-      date: TODAY,
+      date: todayISO(),
       activityId,
       score,
       total,
       duration: minutes,
       kind,
       skillCode: criterion.code,
+      goalId: goal?.id,
+      level: criterion.grade,
     })
     setSavedMsg(true)
     notifications.show({
@@ -550,7 +595,7 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
       <h1 className="skill-title">{criterion.text}</h1>
       {criterion.masteryNote && <p className="skill-mastery-note">{criterion.masteryNote}</p>}
       <p className="skill-source">
-        المصدر الرسمي: الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.
+        المرجع: {source}
       </p>
     </div>
 
@@ -564,7 +609,7 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
               <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/skills')}>
                 عُد إلى المكتبة
               </button>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/student/abdullah/plan')}>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => go('/app/students')}>
                 اربطه بهدف في خطة
               </button>
             </div>
@@ -593,23 +638,69 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
       <h1 className="skill-title">{criterion.text}</h1>
       {criterion.masteryNote && <p className="skill-mastery-note">{criterion.masteryNote}</p>}
       <p className="skill-source">
-        المصدر الرسمي: الاختبارات التشخيصية لذوي صعوبات التعلم — وزارة التعليم ١٤٣٧/١٤٣٨هـ.
+        المرجع: {source}
       </p>
     </div>
 
         <nav className="tabs" aria-label="أقسام عدّة المهارة">
-          {TABS.map((t) => (
+          {(hasWorksheet ? [...TABS, { id: 'worksheet', label: 'ورقة عمل' }] : TABS).map((t) => (
             <button
               key={t.id}
               className={`tab ${currentTab === t.id ? 'active' : ''}`}
               type="button"
-              onClick={() => go(`/app/skill/${codeSlug}/${t.id}`)}
+              onClick={() => go(`/app/skill/${codeSlug}/${t.id}${goalPath}`)}
             >
               {t.label}
             </button>
           ))}
         </nav>
+      <p className="skill-source no-print" id="lesson-sharing-note">
+        رابط الدرس للتدريب الذاتي. تظهر النتيجة للطالب فقط، ولا تُحفظ في ملفه.
+      </p>
+      <div className="skill-material-actions no-print" role="group" aria-label="مشاركة الدرس" aria-describedby="lesson-sharing-note">
+        <a className="btn btn-ghost" href={lessonUrl} target="_blank" rel="noreferrer">افتح درسًا عن بُعد</a>
+        <button className="btn btn-ghost" type="button" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(new URL(lessonUrl, location.href).href)
+            setCopied(true)
+          } catch {
+            setCopied(false)
+            notifications.show({ message: 'افتح الدرس وانسخ عنوانه من المتصفح.' })
+          }
+        }}>{copied ? 'نُسخ الرابط' : 'انسخ رابط الدرس'}</button>
+      </div>
       {currentTab === 'deck' && <Deck slides={kit.slides} />}
+      {currentTab === 'worksheet' && hasWorksheet && (
+        <>
+          <button type="button" className="btn btn-primary no-print" onClick={() => window.print()}>اطبع ورقة العمل</button>
+          <section className="skill-worksheet" dir="rtl">
+            <h2>{criterion.text}</h2>
+            <p>الاسم: ____________________ &nbsp; التاريخ: ____________________</p>
+            {code === '5/1' ? (
+              <>
+                <p>قصّ بطاقات الكلمات، ثم ألصق كل كلمة تحت الحرف الذي تنتهي به.</p>
+                <div className="worksheet-columns">
+                  {['تاء مربوطة (ة)', 'هاء (ه)', 'تاء مفتوحة (ت)'].map((label) => <div key={label}>{label}</div>)}
+                </div>
+                <div className="worksheet-cut">
+                  {['مَدْرَسَة', 'وَجْه', 'بِنْت', 'حَدِيقَة', 'مَاءُهُ', 'بَاتَتْ'].map((word) => <span key={word}>{word}</span>)}
+                </div>
+              </>
+            ) : (
+              <ol>
+                {kit.activities.flatMap((activity) => activity.items).map((item) => (
+                  <li key={item.prompt}>
+                    {item.passage && <p>{item.passage}</p>}
+                    <p>{item.prompt}</p>
+                    <span>________________________________________________</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <small>ورقة تدريب من إعداد مدارج</small>
+          </section>
+        </>
+      )}
 
         {currentTab === 'activities' && (
           <div>
@@ -635,6 +726,7 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
                   <span>الطالب:</span>
                   <Select
                     value={selected}
+                    disabled={Boolean(goal)}
                     onChange={(v) => setSelected(v ?? "")}
                     data={state.students.map((s) => ({ value: s.id, label: `${s.name} — ${s.grade}` }))}
                     aria-label="اختر الطالب"
@@ -787,11 +879,12 @@ export function SkillPage({ codeSlug, tab = 'deck' }: { codeSlug: string; tab?: 
                       أثناء الأداء، ثم تُقارن النتيجة بالمحك الرسمي وتُسجل في ملف الطالب.
                     </p>
                   )}
-                  {criterion.masteryNote && <p className="field-note">المحك الرسمي: {criterion.masteryNote}</p>}
+                  {criterion.masteryNote && <p className="field-note">محك التقويم: {criterion.masteryNote}</p>}
                   <div className="student-picker">
                     <span>الطالب:</span>
                     <Select
                       value={selected}
+                      disabled={Boolean(goal)}
                       onChange={(v) => setSelected(v ?? "")}
                       data={state.students.map((st) => ({ value: st.id, label: `${st.name} — ${st.grade}` }))}
                       aria-label="اختر الطالب"

@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { todayISO } from '../lib/date'
+import { LevelSelect } from '../components/LevelSelect'
+import { criterionByCode, levelLabel } from '../data/skills'
 import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { useStore } from '../store'
 import { go } from '../router'
-import { ACTIVITIES, ACTIVITY_BY_ID, TODAY } from '../data/seed'
+import { ACTIVITIES, ACTIVITY_BY_ID } from '../data/seed'
 import { fmtDate, initials, targetLabel } from '../lib/format'
 import { Select } from '@atlas/ui'
 import { notifications } from '@atlas/ui/notifications'
@@ -16,9 +19,14 @@ const VISUAL: Record<string, string> = {
   'spelling-harakat': 'بَ بُ بِ',
 }
 
-export function ActivitiesPage({ studentId }: { studentId?: string }) {
+function activityLevel(activity: ActivityDef) {
+  return criterionByCode(activity.skillCode ?? '')?.grade
+}
+
+export function ActivitiesPage({ studentId, goalId }: { studentId?: string; goalId?: string }) {
   const { state, addResult } = useStore()
   const [selected, setSelected] = useState(studentId ?? state.students[0]?.id ?? '')
+  const [level, setLevel] = useState(0)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
@@ -38,6 +46,13 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
   }, [studentId])
 
   const student = state.students.find((s) => s.id === selected) ?? state.students[0]
+  const goal = student?.goals.find((item) => item.id === goalId)
+  const filterLevel = goal?.level ?? level
+  const availableActivities = ACTIVITIES.filter((item) => {
+    if (filterLevel && activityLevel(item) !== filterLevel) return false
+    return !goal || item.domain === goal.domain ||
+      (goal.domain === 'fluency' && item.domain === 'comprehension')
+  })
   const activity: ActivityDef | null = activeId ? ACTIVITY_BY_ID[activeId] ?? null : null
   const GOAL_KEY: Record<string, string> = {
     'letters-ta': 'التاء',
@@ -45,11 +60,11 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
     'comp-mainidea': 'الفكرة',
     'spelling-harakat': 'الحركات',
   }
-  const linkedGoal = activity
-    ? student?.goals.find(
-        (g) => g.title.includes(GOAL_KEY[activity.id]) || g.statement.includes(GOAL_KEY[activity.id]),
-      )
-    : undefined
+  const linkedGoal = activity && (goal
+    ? (goal.domain === activity.domain ? goal : undefined)
+    : student?.goals.find((item) =>
+        (!item.level || item.level === activityLevel(activity)) &&
+        (item.title.includes(GOAL_KEY[activity.id]) || item.statement.includes(GOAL_KEY[activity.id]))))
 
   const results = useMemo(
     () =>
@@ -91,15 +106,17 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
     if (!activity || !student) return
     const minutes = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000))
     addResult(student.id, {
-      date: TODAY,
+      date: todayISO(),
       activityId: activity.id,
       score,
       total: activity.items.length,
       duration: minutes,
+      goalId: linkedGoal ? linkedGoal.id : undefined,
+      level: activityLevel(activity),
     })
     setSaved(true)
     notifications.show({
-      message: `حُفظت نتيجة النشاط في ملف ${student.name} وأثّرت في الهدف المرتبط بالمعيار.`,
+      message: `حُفظت نتيجة النشاط في ملف ${student.name}.`,
       color: 'coral',
       autoClose: 3000,
       withBorder: true,
@@ -116,6 +133,7 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
 
   const item = activity?.items[index]
   const isCorrect = picked !== null && activity && picked === item?.answer
+  const hint = picked === null ? undefined : item?.optionHints?.[picked] ?? item?.hint
 
   return (
     <AppShell title="الأنشطة">
@@ -143,6 +161,7 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
             <span style={{ fontSize: '0.82em', color: 'var(--muted)' }}>الطالب:</span>
             <Select
               value={selected}
+              disabled={Boolean(goal)}
               onChange={(v) => setSelected(v ?? '')}
               data={state.students.map((s) => ({ value: s.id, label: `${s.name} — ${s.grade}` }))}
               aria-label="اختر الطالب"
@@ -162,14 +181,27 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
             )}
           </div>
 
+          {goal ? (
+            <p className="field-note">
+              الهدف: {goal.title}{goal.level ? ` · المستوى: ${levelLabel(goal.level)}` : ''}
+              {' · '}<a href={`#/app/activities/${student?.id}`}>جميع الأنشطة</a>
+            </p>
+          ) : (
+            <LevelSelect id="activity-level" label="مستوى النشاط" value={level} emptyLabel="جميع المستويات" onChange={setLevel} />
+          )}
+          {goal?.domain === 'fluency' && availableActivities.length > 0 && (
+            <p className="field-note">أنشطة الفهم تدريب مصاحب. يُقاس هدف الطلاقة بالمسبار.</p>
+          )}
+          {!availableActivities.length && <p className="empty">لا توجد أنشطة مناسبة {goal ? 'لهذا الهدف والمستوى' : 'لهذا المستوى'} حاليًا.</p>}
           <div className="activity-grid">
-            {ACTIVITIES.map((a) => (
+            {availableActivities.map((a) => (
               <article className="activity-card" key={a.id}>
                 <div className="activity-visual">
                   <span>{VISUAL[a.id]}</span>
                 </div>
                 <h3>{a.title}</h3>
                 <span className="chip chip-sand">{DOMAIN_LABEL[a.domain]}</span>
+                {activityLevel(a) && <p className="field-note">{levelLabel(activityLevel(a)!)}</p>}
                 <p>{a.blurb}</p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <button className="btn btn-primary btn-sm" type="button" onClick={() => start(a.id)}>
@@ -292,7 +324,7 @@ export function ActivitiesPage({ studentId }: { studentId?: string }) {
             <div className="activity-feedback">
               <span style={{ color: isCorrect ? 'var(--ok)' : 'var(--warn)' }}>
                 {isCorrect ? 'إجابة صحيحة.' : `ليست الصحيحة. الإجابة: ${item.options[item.answer]}.`}
-                {item.hint && !isCorrect ? ` ${item.hint}` : ''}
+                {hint && !isCorrect ? ` ${hint}` : ''}
               </span>
               <button className="btn btn-primary btn-sm" type="button" onClick={next}>
                 {index + 1 >= activity.items.length ? 'اعرض النتيجة' : 'السؤال التالي'}

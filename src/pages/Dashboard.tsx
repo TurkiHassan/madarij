@@ -1,4 +1,5 @@
 import React from 'react'
+import { useAuth } from '../account/auth'
 import { AppShell } from '../components/AppShell'
 import { Icon } from '../components/Icon'
 import { LineChart } from '../components/Charts'
@@ -6,21 +7,33 @@ import { useStore } from '../store'
 import { go } from '../router'
 import {
   ACTIVITY_BY_ID,
-  PROBE_DATES,
   latestProbe,
   previousProbe,
 } from '../data/seed'
 import { classAverage, daysSince, fmtDateShort, initials, mastery, probeDelta } from '../lib/format'
 
-const TODAY_LABEL = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
+const DAY = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', {
+  timeZone: 'Asia/Riyadh',
   weekday: 'long',
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-}).format(new Date('2026-11-21T12:00:00'))
+})
 
 export function Dashboard() {
-  const { state } = useStore()
+  const { state, sync, lastSave, reload } = useStore()
+  const [refreshing, setRefreshing] = React.useState(false)
+  const [notice, setNotice] = React.useState('')
+
+  async function refreshClass() {
+    setRefreshing(true)
+    setNotice('')
+    const updated = await reload()
+    setRefreshing(false)
+    setNotice(updated ? 'تم تحديث بيانات الصف من الخادم.' : 'تعذّر التحديث. احتفظنا بالبيانات المعروضة، حاول مجددًا.')
+  }
+
+  const { actor } = useAuth()
   const { students, feedback } = state
 
   const activeGoals = students.reduce(
@@ -33,7 +46,7 @@ export function Dashboard() {
   )
   const avgMastery = allMastery.length
     ? Math.round((allMastery.reduce((a, b) => a + b, 0) / allMastery.length) * 100)
-    : 0
+    : null
 
   const ranked = [...students]
     .map((s) => {
@@ -44,10 +57,8 @@ export function Dashboard() {
     .sort((a, b) => a.m - b.m)
     .slice(0, 3)
 
-  const classPoints = PROBE_DATES.map((d) => ({
-    date: d,
-    value: classAverage(students, d) ?? 0,
-  })).filter((p) => p.value > 0)
+  const classPoints = Array.from(new Set(students.flatMap((student) => student.probes.map(({ date }) => date))))
+    .sort().slice(-8).map((date) => ({ date, value: classAverage(students, date) ?? 0 }))
 
   const recentResults = students
     .flatMap((s) => s.results.map((r) => ({ s, r })))
@@ -63,13 +74,20 @@ export function Dashboard() {
     <AppShell title="لوحة اليوم">
       <div className="page-head">
         <div>
-          <h1 className="page-title">صباح الخير، أ. لمياء.</h1>
+          <h1 className="page-title">أهلًا، {actor?.role === 'teacher' ? actor.name : 'معلّم مدارج'}.</h1>
           <p className="page-sub">
-            {TODAY_LABEL} — {probesThisWeek} ملفات مسابيرها محدثة هذا الأسبوع
+            {DAY.format(new Date())} — {probesThisWeek} ملفات مسابيرها محدثة هذا الأسبوع
             {feedback.length > 0 ? `، و${feedback.length} ملاحظة من الزملاء` : '، ولا ملاحظات من الزملاء بعد'}.
           </p>
         </div>
         <div className="page-actions">
+          <button className="btn btn-ghost btn-sm" type="button" disabled={refreshing || sync !== 'saved'}
+            onClick={refreshClass}>{refreshing ? 'جارٍ التحديث…' : 'تحديث بيانات الصف'}</button>
+          <a className="btn btn-primary" href="#/app/students">أدر قائمة الطلاب</a>
+          <a className="btn btn-ghost" href="#/app/reading">
+            <Icon name="book" size={17} />
+            هيّا نقرأ بذكاء
+          </a>
           <button className="btn btn-primary" type="button" onClick={() => go('/app/probe')}>
             <Icon name="probe" size={17} />
             سجّل مسبارًا
@@ -80,6 +98,14 @@ export function Dashboard() {
           </button>
         </div>
       </div>
+      {sync === 'saved' && lastSave && <p className="page-sub" role="status">آخر حفظ من هذا الجهاز في الجلسة الحالية · {lastSave}</p>}
+      {!students.length && <section className="panel"><div className="panel-body">
+        <h2 className="panel-title">ابدأ بإعداد أول ملف</h2>
+        <ol><li><a href="#/app/students">أضف طالبًا إلى الصف</a></li>
+          <li>افتح ملفه واختر «الخطة الفردية» لإضافة هدف قابل للقياس.</li>
+          <li>سجّل مسبارًا للطلاقة أو نفّذ نشاطًا، ثم راجع «التقدم».</li></ol>
+      </div></section>}
+      {notice && <p role="status" className="page-sub">{notice}</p>}
 
       <div className="stats">
         <div className="stat">
@@ -91,7 +117,7 @@ export function Dashboard() {
           <div className="stat-label">أهداف نشطة</div>
         </div>
         <div className="stat">
-          <div className="stat-value">{avgMastery}%</div>
+          <div className="stat-value">{avgMastery === null ? '—' : avgMastery + '%'}</div>
           <div className="stat-label">متوسط إتقان الأهداف</div>
         </div>
         <div className="stat">
@@ -105,20 +131,19 @@ export function Dashboard() {
           <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">ملفات تحتاج قرارك هذا الأسبوع</h2>
-              <span className="chip chip-coral">٣ ملفات</span>
+              <span className="chip chip-coral">{ranked.length} ملفات</span>
             </div>
             <div className="panel-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
+              {!ranked.length && <div className="empty">أضف طالبًا لإعداد أول خطة وبدء القياس.</div>}
               {ranked.map(({ s, m }, i) => {
                 const p = latestProbe(s)
                 const delta = probeDelta(s)
-                const reason =
-                  i === 0
-                    ? `أدنى إتقان بين أهدافه (${Math.round(m * 100)}%). راجع الاستراتيجية أو المدة.`
-                    : i === 1
-                      ? `آخر مسبار ${p?.value ?? '—'} كلمة/دقيقة، والهدف ${s.goals[0].target}.`
-                      : delta !== null && delta < 0
-                        ? `تراجع ${Math.abs(delta)} كلمة في آخر مسبار. جرّب نصًا أقصر.`
-                        : `موعد مراجعة الخطة ${fmtDateShort(s.goals[s.goals.length - 1].due)}.`
+                const measurement = s.goals.some((goal) => mastery(s, goal) !== null)
+                const reason = !s.goals.length ? 'أضف هدفًا أوليًا لخطة الطالب.'
+                  : !measurement ? 'لا توجد نتيجة مرتبطة بالهدف بعد.'
+                  : delta !== null && delta < 0 ? `تراجع ${Math.abs(delta)} كلمة في آخر مسبار.`
+                  : p ? `آخر مسبار: ${p.value} كلمة صحيحة في الدقيقة.`
+                  : `إتقان الهدف الأدنى: ${Math.round(m * 100)}٪.`
                 return (
                   <div
                     key={s.id}
@@ -169,7 +194,7 @@ export function Dashboard() {
                   <i className="legend-dot" /> متوسط كلمة صحيحة/دقيقة
                 </span>
                 <span className="legend-item">
-                  <i className="legend-dot sage" /> آخر ثمانية أسابيع
+                  <i className="legend-dot sage" /> آخر ثمانية قياسات
                 </span>
               </div>
             </div>
@@ -200,8 +225,8 @@ export function Dashboard() {
                     const p = latestProbe(s)
                     const prev = previousProbe(s)
                     const delta = p && prev ? p.value - prev.value : null
-                    const goal = s.goals[0]
-                    const done = p && p.value >= goal.target
+                    const goal = s.goals.find((entry) => entry.domain === 'fluency')
+                    const done = p && goal && p.value >= goal.target
                     return (
                       <tr key={s.id}>
                         <td>
@@ -216,7 +241,7 @@ export function Dashboard() {
                           </div>
                         </td>
                         <td className="num">{p ? p.value : '—'}</td>
-                        <td className="num" style={{ color: 'var(--muted)' }}>{goal.target}</td>
+                        <td className="num" style={{ color: 'var(--muted)' }}>{goal?.target ?? '—'}</td>
                         <td>
                           {delta === null ? (
                             <span className="delta flat">—</span>
@@ -229,7 +254,7 @@ export function Dashboard() {
                         </td>
                         <td style={{ textAlign: 'left' }}>
                           <span className={`chip ${done ? 'chip-olive' : 'chip-sand'}`}>
-                            {done ? 'تحقق' : 'قيد العمل'}
+                            {done ? 'تحقق' : goal ? 'قيد العمل' : 'لا هدف طلاقة'}
                           </span>
                         </td>
                       </tr>
@@ -248,6 +273,7 @@ export function Dashboard() {
               </button>
             </div>
             <div className="panel-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
+              {!recentResults.length && <div className="empty">لا توجد أنشطة مسجّلة بعد.</div>}
               {recentResults.map(({ s, r }, i) => (
                 <div
                   key={r.id}
